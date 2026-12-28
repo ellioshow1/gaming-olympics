@@ -6,7 +6,7 @@
   const query = new URLSearchParams(location.search), room = (query.get('room') || '').replace(/[^\w-]/g, '').slice(0, 20);
   const topic = CONFIG.topic + (room ? '/' + room : ''), KEEP = 'golym2:' + (room || 'main') + ':';
   const store = { get: k => { try { return localStorage.getItem(KEEP + k); } catch (e) { return null; } }, set: (k, v) => { try { v === null ? localStorage.removeItem(KEEP + k) : localStorage.setItem(KEEP + k, v); } catch (e) {} } };
-  const EV = Object.fromEntries(EVENTS.map(e => [e.k, e])), BO = Object.fromEntries(BONUS.map(e => [e.k, e]));
+  const EV = Object.fromEntries(EVENTS.map(e => [e.k, e])), BO = Object.fromEntries(BONUS.map(e => [e.k, e])), DRAFTS = EVENTS.filter(e => e.caps);
 
   /* ---------- who is holding this device ---------- */
   let role = null, secret = null, signKey = null;
@@ -24,7 +24,7 @@
   /* ---------- shared state ---------- */
   let S = R.fresh(EVENTS), msg = null, synced = false, brokers = [], started = false, vault = null, page = '';
   const ids = a => Array.isArray(a) && a.every(i => Number.isInteger(i) && P[i]) && new Set(a).size === a.length;
-  const okState = s => s && s.v === 2 && Number.isInteger(s.r) && s.d && EVENTS.every(e => { const D = s.d[e.k]; return D && ids(D.c) && D.c.length === 2 && ids(D.p) && D.p.length <= 6 && !D.p.some(i => D.c.includes(i)); }) && Array.isArray(s.rl) && Array.isArray(s.wm) && s.g && s.b && Object.values(s.b).every(ids);
+  const okState = s => s && s.v === 2 && Number.isInteger(s.r) && s.d && (s.q === undefined || DUOS[s.q]) && DRAFTS.every(e => { const D = s.d[e.k]; return D && ids(D.c) && D.c.length === 2 && ids(D.p) && D.p.length <= 6 && !D.p.some(i => D.c.includes(i)); }) && Array.isArray(s.rl) && Array.isArray(s.wm) && s.g && s.b && Object.values(s.b).every(ids);
   async function accept(text, broker) {
     let m, s; try { m = JSON.parse(text); if (!m || !m.d || !m.g) return; s = JSON.parse(m.d); } catch (e) { return; }
     if (!okState(s) || !(await Keys.verify(pubKey, m.d, m.g))) return;
@@ -71,9 +71,10 @@
   const face = (id, c = '') => (vault && vault.faces && vault.faces[id] ? `<img class="face ${c}" src="${esc(vault.faces[id])}" alt="">` : `<span class="face mono ${c}" aria-hidden="true">${id + 1}</span>`);
   const winner = k => { const v = S.g[k]; return v === 3 ? 'Draw' : v ? side(k, v - 1) + ' won' : ''; };
   function status(k) {
+    if (k === 'rl') { const n = S.rl.filter(Boolean).length; return n ? [n === 6 ? 'Finished' : `${n} of 6 matches played`, n === 6 ? 'done' : 'live'] : ['Duos are set', 'set']; }
     const d = D(k); if (k === 're' && S.x) return ['Not being played', ''];
     if (!R.done(d)) return d.f === null ? ['Draft not started', ''] : [`Drafting, pick ${d.p.length + 1} of 6`, 'live'];
-    if (k === 'rl' || (k === 'cs' && S.w)) { const n = S[k === 'rl' ? 'rl' : 'wm'].filter(Boolean).length; return n ? [n === 6 ? 'Finished' : `${n} of 6 matches played`, n === 6 ? 'done' : 'live'] : ['Teams set', 'set']; }
+    if (k === 'cs' && S.w) { const n = S.wm.filter(Boolean).length; return n ? [n === 6 ? 'Finished' : `${n} of 6 matches played`, n === 6 ? 'done' : 'live'] : ['Teams set', 'set']; }
     return winner(k) ? [winner(k), 'done'] : ['Teams set', 'set'];
   }
 
@@ -81,12 +82,12 @@
   const arcs = [...Array(9)].map((_, i) => `<circle cx="1290" cy="640" r="${190 + i * 56}"/>`).join('');
   const nums = [...Array(8)].map((_, i) => { const r = 218 + i * 56, a = (-121 - i * .8) * Math.PI / 180; return `<text x="${(1290 + r * Math.cos(a)).toFixed(0)}" y="${(640 + r * Math.sin(a)).toFixed(0)}">${i + 1}</text>`; }).join('');
   function vHome() {
-    const c = current(), m = nowMin(), pt = R.points(P, S), top = pt.filter(o => o.tot && o.rank === 1), nx = plan().find(x => x.from > m);
+    const c = current(), m = nowMin(), pt = R.points(P, S, DUOS), top = pt.filter(o => o.tot && o.rank === 1), nx = plan().find(x => x.from > m);
     const line = c ? `<b>Now</b> ${title(c)}${nx ? `, then ${title(nx)} at ${clockAt(nx.from)}` : ''}` : m < 0 ? `<b>First up</b> Opening ceremony at 6:00, then ${title(plan()[1])} at ${clockAt(plan()[1].from)}` : '<b>Finished</b> See the medal table';
-    const tile = (e, core) => { const st = core ? status(e.k) : S.b[e.k] && S.b[e.k].length ? ['Won by ' + S.b[e.k].map(name).join(', '), 'done'] : ['1 point per winner', '']; return `<a class="tile" href="#${e.k}"><span class="art"><img src="${core ? e.poster : e.small}" alt="" loading="lazy"></span><span class="cap"><b>${e.n}</b>${core ? `<span>${name(D(e.k).c[0])} v ${name(D(e.k).c[1])}</span>` : ''}<small class="${st[1]}">${st[0]}</small></span></a>`; };
+    const tile = (e, core) => { const st = core ? status(e.k) : S.b[e.k] && S.b[e.k].length ? ['Won by ' + S.b[e.k].map(name).join(', '), 'done'] : ['1 point per winner', '']; return `<a class="tile" href="#${e.k}"><span class="art"><img src="${core ? e.poster : e.small}" alt="" loading="lazy"></span><span class="cap"><b>${e.n}</b>${core ? `<span>${e.caps ? `${name(D(e.k).c[0])} v ${name(D(e.k).c[1])}` : 'New partner every round'}</span>` : ''}<small class="${st[1]}">${st[0]}</small></span></a>`; };
     return `<section class="hero"><svg viewBox="0 0 1200 460" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><g class="lanes">${arcs}</g><g class="nums">${nums}</g></svg><div class="wrap"><h1>Gaming Olympics</h1><p>Eight players, eight lanes, one champion.</p><dl><div><dt>When</dt><dd>Tue 29 Dec, 6 to 10pm</dd></div><div><dt>Where</dt><dd>Fortress Sydney</dd></div><div><dt id="cdL">Starts in</dt><dd id="cd"></dd></div></dl></div></section>
       <div class="wrap"><p class="strip"><span>${line}</span>${top.length ? `<a href="#medals">${top.map(o => name(o.id)).join(' and ')} ${top.length > 1 ? 'lead' : 'leads'} on ${unit(top[0].tot)}</a>` : ''}</p>
-      <section><div class="head"><h2>Core events</h2><p>Each one has its own draft, captains and budget.</p></div><div class="tiles core">${EVENTS.map(e => tile(e, 1)).join('')}</div></section>
+      <section><div class="head"><h2>Core events</h2><p>CS2, Valorant and Rematch each have their own draft. Rocket League swaps duos.</p></div><div class="tiles core">${EVENTS.map(e => tile(e, 1)).join('')}</div></section>
       <section><div class="head"><h2>Bonus events</h2><p>Played after the core events. The group picks on the night.</p></div><div class="tiles bonus">${BONUS.map(e => tile(e, 0)).join('')}</div></section></div>`;
   }
 
@@ -108,20 +109,20 @@
     return `<section><div class="head"><h2>${fin ? 'Teams' : 'Draft'}</h2><p>${fin ? '' : `Take turns signing players. Prices are $1 to $5 and both teams get ${usd(d.cap)}, captain included.`}</p></div>${setup}${say}<div class="board ${fin ? 'fin' : ''}">${teamPanel(e, 0)}${fin ? '' : `<ul class="market" aria-label="Players available">${rows}</ul>`}${teamPanel(e, 1)}</div>${links}</section>`;
   }
   function matches(key, k, g) {
-    const d = D(k); if (!R.done(d)) return '<p class="note">Match-ups appear here once the draft is done.</p>';
-    const m = R.rounds(P, R.team(d, 0), R.team(d, 1), g), two = p => name(p[0]) + ' + ' + name(p[1]);
+    const d = D(k); if (d && !R.done(d)) return '<p class="note">Match-ups appear here once the draft is done.</p>';
+    const m = d ? R.rounds(P, R.team(d, 0), R.team(d, 1), g) : DUOS[S.q || 0], two = p => name(p[0]) + ' + ' + name(p[1]);
     return `<div class="rounds">${[0, 1, 2].map(r => `<div class="panel"><h3>Round ${r + 1}</h3>${[0, 1].map(q => { const i = r * 2 + q, v = S[key][i], b = w => isHost() ? `<button class="pair ${T(w - 1)} ${v === w ? 'on' : ''}" aria-pressed="${v === w}" data-do="match" data-m="${key}" data-i="${i}" data-r="${w}">${two(m[i][w - 1])}</button>` : `<span class="pair ${T(w - 1)} ${v === w ? 'on' : ''}">${two(m[i][w - 1])}${v === w ? '<em>Won</em>' : ''}</span>`; return `<div class="match">${b(1)}${b(2)}</div>`; }).join('')}</div>`).join('')}</div>`;
   }
   function result(e) {
     const k = e.k, v = S.g[k], flip = (f, on, a, b) => isHost() ? `<div class="row host"><button class="link" data-do="flip" data-f="${f}">${on ? b : a}</button></div>` : '';
-    if (k === 'rl') return `<section><div class="head"><h2>Matches</h2><p>1 point each for the winning pair.</p></div>${matches('rl', k, e.i)}</section>`;
+    if (k === 'rl') return `<section><div class="head"><h2>Matches</h2><p>Three rounds, two matches at once. The winning duo gets 1 point each.</p></div>${matches('rl', k, e.i)}${isHost() ? '<div class="row host"><button class="link" data-do="shuffle">Switch to a different set of duos</button></div>' : ''}</section>`;
     if (k === 'cs' && S.w) return `<section><div class="head"><h2>Wingman tournament</h2><p>1 point each for the winning pair.</p></div>${matches('wm', k, e.i)}${flip('w', 1, '', 'Switch back to the full 4v4')}</section>`;
     if (k === 're' && S.x) return `<section><div class="head"><h2>Result</h2><p>Rematch is not being played.</p></div>${flip('x', 1, '', 'Bring Rematch back')}</section>`;
     const b = (r, t, c) => `<button class="res ${c} ${v === r ? 'on' : ''}" aria-pressed="${v === r}" data-do="game" data-k="${k}" data-r="${r}">${t}</button>`;
     const body = !R.done(D(k)) ? '<p class="note">The result goes here after the draft and the match.</p>' : isHost() ? `<div class="seg">${b(1, side(k, 0), 't1')}${b(3, 'Draw', '')}${b(2, side(k, 1), 't2')}</div>` : `<p class="outcome ${v === 1 || v === 2 ? T(v - 1) : ''}">${winner(k) || 'Not played yet'}</p>`;
     return `<section><div class="head"><h2>Result</h2><p>3 points each for the winners, 1 each for a draw.</p></div>${body}${k === 'cs' ? flip('w', 0, 'Switch to the Wingman backup', '') : k === 're' ? flip('x', 0, 'Drop Rematch from tonight', '') : ''}</section>`;
   }
-  const vEvent = e => banner(e, [['Format', e.fmt], ['Time', clockAt((SCHEDULE.find(x => x.k === e.k) || { at: 0 }).at + S.s)], ['Scoring', e.pts], ['Access', e.acc]]) + `<div class="wrap">${draft(e)}${result(e)}<section><div class="head"><h2>How to set it up</h2></div><div class="guide">${e.body}</div></section></div>`;
+  const vEvent = e => banner(e, [['Format', e.fmt], ['Time', clockAt((SCHEDULE.find(x => x.k === e.k) || { at: 0 }).at + S.s)], ['Scoring', e.pts], ['Access', e.acc]]) + `<div class="wrap">${e.caps ? draft(e) : ''}${result(e)}<section><div class="head"><h2>How to set it up</h2></div><div class="guide">${e.body}</div></section></div>`;
   function vBonus(e) {
     const w = S.b[e.k] || [];
     return banner(e, [['Winner', e.win], ['Scoring', '1 point per winner'], ['Access', e.acc]]) + `<div class="wrap"><section><div class="head"><h2>Winners</h2><p>${isHost() ? 'Tap everyone who won.' : ''}</p></div>${isHost() ? `<div class="chips">${P.map(p => `<button class="chip ${w.includes(p.id) ? 'on' : ''}" aria-pressed="${w.includes(p.id)}" data-do="bonus" data-k="${e.k}" data-p="${p.id}">${face(p.id)}${esc(p.n)}</button>`).join('')}</div>` : `<p class="outcome">${w.length ? w.map(name).join(', ') : 'Not played yet'}</p>`}</section><section><div class="head"><h2>How to set it up</h2></div><div class="guide">${e.body}</div></section></div>`;
@@ -130,14 +131,14 @@
   /* ---------- medals, athletes, schedule, hall ---------- */
   const medal = o => (o.tot && o.rank <= 3 ? `<span class="medal m${o.rank}">${['Gold', 'Silver', 'Bronze'][o.rank - 1]}</span>` : '');
   function vMedals() {
-    const pt = R.points(P, S), by = Object.fromEntries(pt.map(o => [o.id, o])), far = Math.max(12, pt[0].tot);
+    const pt = R.points(P, S, DUOS), by = Object.fromEntries(pt.map(o => [o.id, o])), far = Math.max(12, pt[0].tot);
     return `<section class="race"><div class="wrap"><h1>Medal table</h1><p>Points are personal, because teams change every event.</p><ol class="track">${P.map(p => { const o = by[p.id]; return `<li><span class="ln">${p.id + 1}</span><span class="run" style="--x:${(o.tot / far).toFixed(3)}">${face(p.id)}<b>${esc(p.n)}</b><i>${o.tot}</i></span></li>`; }).join('')}</ol></div></section>
       <div class="wrap"><section class="scroll"><table><thead><tr><th>Rank</th><th>Athlete</th>${EVENTS.map(e => `<th>${{ cs: 'CS2', rl: 'RL', va: 'VAL', re: 'REM' }[e.k]}</th>`).join('')}<th>Bonus</th><th>Total</th></tr></thead><tbody>${pt.map(o => `<tr><td>${o.rank}</td><th scope="row"><span class="ath">${face(o.id)}${name(o.id)}${medal(o)}</span></th>${EVENTS.map(e => `<td>${o[e.k]}</td>`).join('')}<td>${o.bo}</td><td class="tot">${o.tot}</td></tr>`).join('')}</tbody></table></section>
       <section><div class="head"><h2>How points work</h2></div><ul class="ticks"><li>Win CS2, Valorant or Rematch: 3 points each. A draw is 1 each.</li><li>Win a Rocket League match: 1 point each, with three matches to play.</li><li>Win a bonus event: 1 point.</li><li>If first place is tied at the end, settle it with a golden-goal Rocket League 1v1.</li></ul></section></div>`;
   }
   const gate = () => vault || !vaultFile ? '' : `<form class="panel gate" id="gate"><h2>Photos and quotes</h2><p>These are for the group only. Open the group link, or enter the passcode here.</p><div class="row"><input id="code" type="password" autocomplete="off" aria-label="Group passcode"><button class="btn">Unlock</button></div></form>`;
   function vAthletes() {
-    return `<div class="wrap"><div class="head big"><h1>Athletes</h1><p>What each player costs in every draft, and the event they captain.</p></div>${gate()}<div class="aths">${P.map(p => { const q = vault && vault.quotes && vault.quotes[p.id]; return `<article class="panel ath-card"><header>${face(p.id, 'lg')}<div><h2>${esc(p.n)}</h2><p>Lane ${p.id + 1}. Captain in ${EVENTS.filter(e => D(e.k).c.includes(p.id)).map(e => e.n).join(' and ') || 'no events'}.</p></div></header><dl class="costs">${EVENTS.map(e => `<div><dt>${e.n}</dt><dd>${usd(p.r[e.i])}</dd></div>`).join('')}</dl>${q ? q.map(x => `<blockquote><p>${esc(x[0])}</p><cite>${esc(x[1])}</cite></blockquote>`).join('') : ''}</article>`; }).join('')}</div></div>`;
+    return `<div class="wrap"><div class="head big"><h1>Athletes</h1><p>What each player costs in the drafts, and who the captains are.</p></div>${gate()}<div class="aths">${P.map(p => { const q = vault && vault.quotes && vault.quotes[p.id]; return `<article class="panel ath-card"><header>${face(p.id, 'lg')}<div><h2>${esc(p.n)}</h2><p>Lane ${p.id + 1}. ${(c => c.length ? `Captain in ${c.join(' and ')}.` : 'Up for sale in every draft.')(DRAFTS.filter(e => D(e.k).c.includes(p.id)).map(e => e.n))}</p></div></header><dl class="costs">${DRAFTS.map(e => `<div><dt>${e.n}</dt><dd>${usd(p.r[e.i])}</dd></div>`).join('')}</dl>${q ? q.map(x => `<blockquote><p>${esc(x[0])}</p><cite>${esc(x[1])}</cite></blockquote>`).join('') : ''}</article>`; }).join('')}</div></div>`;
   }
   const vHall = () => `<div class="wrap"><div class="head big"><h1>Hall of fame</h1><p>The moments that got us here.</p></div>${gate()}${vault ? `${vault.table ? `<section class="panel last"><h2>${esc(vault.table.t)}</h2><ol>${vault.table.r.map((x, i) => `<li><span class="${i < 3 ? 'medal m' + (i + 1) : 'medal'}">${i + 1}</span>${esc(x[0])}<b>${esc(x[1])}</b></li>`).join('')}</ol></section>` : ''}<div class="hall">${(vault.hall || []).map(h => `<figure class="${h.w || ''}"><img src="${esc(h.i)}" alt="${esc(h.c)}"><figcaption><b>${esc(h.c)}</b><span>${esc(h.d)}</span></figcaption></figure>`).join('')}</div>` : ''}</div>`;
   function vSchedule() {
@@ -166,7 +167,7 @@
     page = location.hash.slice(1); if (!(page in VIEW) && !EV[page] && !BO[page]) page = '';
     const y = scrollY, f = document.activeElement, fk = f && f.dataset && f.dataset.do ? JSON.stringify(f.dataset) : null, tab = page in VIEW ? page : '';
     $('nav').innerHTML = NAV.map(([k, v]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${v}</a>`).join('');
-    $('ctl').innerHTML = role ? `<div class="wrap"><b>${isHost() ? 'Host controls are on' : `Signed in as ${name(me())}. You can pick in ${EVENTS.filter(e => D(e.k).c.includes(me())).map(e => e.n).join(' and ') || 'no drafts right now'}.`}</b><button class="link" data-do="off">Turn off</button></div>` : '';
+    $('ctl').innerHTML = role ? `<div class="wrap"><b>${isHost() ? 'Host controls are on' : `Signed in as ${name(me())}. You can pick in ${DRAFTS.filter(e => D(e.k).c.includes(me())).map(e => e.n).join(' and ') || 'no drafts right now'}.`}</b><button class="link" data-do="off">Turn off</button></div>` : '';
     $('main').innerHTML = EV[page] ? vEvent(EV[page]) : BO[page] ? vBonus(BO[page]) : VIEW[page]();
     document.querySelectorAll('main img').forEach(i => { i.onerror = () => i.classList.add('bad'); });
     if (fk) { const b = [...document.querySelectorAll('[data-do]')].find(e => JSON.stringify(e.dataset) === fk); if (b) b.focus({ preventScroll: true }); }
@@ -183,7 +184,7 @@
   document.addEventListener('change', e => { const x = e.target.dataset; if (x.ch === 'cap' && isHost()) commit(s => { const d = s.d[x.k]; d.c[+x.t] = +e.target.value; d.p = []; d.f = null; }); });
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-do]'); if (!b || b.disabled) return;
-    const x = b.dataset, k = x.k, t = +x.t, r = +x.r, wipe = s => { if (k === 'rl') s.rl.fill(0); if (k === 'cs') s.wm.fill(0); s.g[k] = 0; };
+    const x = b.dataset, k = x.k, t = +x.t, r = +x.r, wipe = s => { if (k === 'cs') s.wm.fill(0); s.g[k] = 0; };
     if (x.do === 'sign') {
       const id = +x.id, d = D(k), g = EV[k].i, at = d.p.length, who = R.turn(d); if (who === null || !canPick(d, who)) return;
       const left = d.cap - R.cost(P, R.team(d, who), g);
@@ -202,6 +203,7 @@
       case 'bonus': return commit(s => { const a = s.b[k] || [], p = +x.p; s.b[k] = a.includes(p) ? a.filter(i => i !== p) : [...a, p]; });
       case 'match': return commit(s => { s[x.m][+x.i] = s[x.m][+x.i] === r ? 0 : r; });
       case 'flip': return commit(s => { s[x.f] = s[x.f] ? 0 : 1; });
+      case 'shuffle': if (!S.rl.some(Boolean) || await ask('Switch the duos?', 'This clears the Rocket League results.', 'Switch')) commit(s => { s.q = ((s.q || 0) + 1) % DUOS.length; s.rl.fill(0); }); return;
       case 'shift': return commit(s => { s.s = Math.max(-30, Math.min(60, s.s + +x.v)); });
       case 'copy': { const u = location.origin + location.pathname + location.search + `#p${x.p}=` + secret; try { await navigator.clipboard.writeText(u); toast(`Copied. Send it only to ${P[+x.p].n}.`); } catch (q) { ask('Captain link', '', 'Done', u); } }
     }

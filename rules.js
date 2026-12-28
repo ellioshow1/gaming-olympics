@@ -2,7 +2,7 @@
    g is the game's place in a player's ratings, D is one game's draft. */
 (function (root) {
   const TEAM = 4, WIN = 3, DRAW = 1, other = t => 1 - t;
-  const fresh = events => ({ v: 2, r: 0, t: 0, d: Object.fromEntries(events.map(e => [e.k, { c: [...e.caps], f: null, p: [], cap: e.cap }])), g: {}, rl: [0, 0, 0, 0, 0, 0], wm: [0, 0, 0, 0, 0, 0], b: {}, w: 0, x: 0, s: 0 });
+  const fresh = events => ({ v: 2, r: 0, t: 0, d: Object.fromEntries(events.filter(e => e.caps).map(e => [e.k, { c: [...e.caps], f: null, p: [], cap: e.cap }])), g: {}, rl: [0, 0, 0, 0, 0, 0], wm: [0, 0, 0, 0, 0, 0], b: {}, w: 0, x: 0, s: 0, q: 0 });
   const turn = (D, i = D.p.length) => (D.f === null || i >= 6 ? null : i % 2 ? other(D.f) : D.f);
   const team = (D, t) => [D.c[t], ...D.p.filter((_, i) => turn(D, i) === t)];
   const pool = (P, D) => P.map(p => p.id).filter(id => !D.c.includes(id) && !D.p.includes(id));
@@ -38,13 +38,13 @@
     return best.m;
   }
   /* Points are personal. Results: 1 = first team, 2 = second team, 3 = draw, 0 = not played. */
-  function points(P, S) {
+  function points(P, S, duos) {
     const out = P.map(p => ({ id: p.id, cs: 0, va: 0, rl: 0, re: 0, bo: 0, tot: 0 }));
     const give = (ids, k, n) => ids.forEach(id => { out[id][k] += n; out[id].tot += n; });
     const full = (k, res) => { const D = S.d[k]; if (!res || !done(D)) return; if (res === 3) give([...team(D, 0), ...team(D, 1)], k, DRAW); else give(team(D, res - 1), k, WIN); };
     const pairs = (k, g, res) => { const D = S.d[k]; if (!done(D)) return; rounds(P, team(D, 0), team(D, 1), g).forEach((m, i) => { if (res[i]) give(m[res[i] - 1], k, 1); }); };
     if (S.w) pairs('cs', 0, S.wm); else full('cs', S.g.cs);
-    full('va', S.g.va); pairs('rl', 2, S.rl); if (!S.x) full('re', S.g.re);
+    full('va', S.g.va); duos[S.q || 0].forEach((m, i) => { if (S.rl[i]) give(m[S.rl[i] - 1], 'rl', 1); }); if (!S.x) full('re', S.g.re);
     Object.values(S.b).forEach(ids => give(ids, 'bo', 1));
     out.sort((a, b) => b.tot - a.tot || a.id - b.id);
     out.forEach((o, i) => { o.rank = i && out[i - 1].tot === o.tot ? out[i - 1].rank : i + 1; });

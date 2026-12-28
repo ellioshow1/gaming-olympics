@@ -10,7 +10,7 @@ const ST = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/'
 const steam = id => ({ poster: ST + id + '/library_600x900_2x.jpg', small: ST + id + '/library_600x900.jpg', hero: ST + id + '/library_hero.jpg' });
 const msArt = (p, h) => ({ poster: MS + p + '?w=600&h=900', small: MS + p + '?w=300&h=450', hero: MS + h + '?w=1600&h=900' });
 
-/* i = place in the ratings, caps = the two captains, cap = team budget */
+/* i = place in the ratings, caps = the two captains, cap = team budget. Events without captains have no draft. */
 const EVENTS = [
   { k: 'cs', i: 0, n: 'CS2', caps: [4, 5], cap: 14, ...steam(730), time: '6:25', fmt: 'One full 4v4', pts: '3 points each for the winning team', acc: '20 Fortress accounts', body: `
     <h3>Getting all 8 into one match</h3>
@@ -26,8 +26,8 @@ mp_autoteambalance 0
 mp_limitteams 0
 mp_restartgame 1</pre>
     <p><b>Backup:</b> if you are not all in by 6:35, play a Wingman tournament instead. Three rounds of 2v2, new partner each round, 1 point per win.</p>` },
-  { k: 'rl', i: 2, n: 'Rocket League', caps: [0, 2], cap: 14, ...steam(252950), time: '7:35', fmt: 'Three rounds of 2v2', pts: '1 point each per match won', acc: 'Your own Epic login', body: `
-    <p>Two matches run at once, so all 8 play every round. You partner each of your teammates once.</p>
+  { k: 'rl', i: 2, n: 'Rocket League', ...steam(252950), time: '7:35', fmt: 'Duos that swap every round', pts: '1 point each per match won', acc: 'Your own Epic login', body: `
+    <p>There is no draft. You get a new partner each round, and two matches run at once so all 8 play every time.</p>
     <p>One person makes a private match, sets Joinable By to Name/Password and shares it with the other three.</p>` },
   { k: 'va', i: 1, n: 'Valorant', caps: [3, 6], cap: 13, ...msArt('43432.13898029070941789.b9070612-bb75-4081-8f05-4acaf8e47425.19aed1bf-e497-497c-8140-1e0c100cba49', '1314.13898029070941789.b9070612-bb75-4081-8f05-4acaf8e47425.ab63f426-7ad3-49f1-9eb8-f77b215a3e8e'), time: '8:05', fmt: 'One full 4v4', pts: '3 points each for the winning team', acc: 'Your own Riot login', body: `
     <p>Played as a custom game. Check your Riot login works before the night. The PCs do not save logins, so bring your phone for codes.</p>` },
@@ -47,12 +47,23 @@ const BONUS = [
   { k: 'hg', n: 'Minecraft hunger games', ...msArt('53095.13850085746326678.06e2dc5c-7997-46e9-a8e6-0e48b57cb13b.419e3c9d-9dd3-4a28-a9f3-a12350215871', '58378.13850085746326678.826cc014-d610-46af-bdb3-c5c96be4d22c.64287a91-c69e-4723-bb61-03fecd348c2a'), acc: '28 Fortress accounts', win: 'Last one alive', body: '<p>There is no built-in mode, so this needs a server or a hardcore LAN world set up first.</p>' }
 ];
 
+/* Rocket League duos, two matches per round for three rounds. Every match is within 1 rating point, nobody
+   repeats a partner, and Elliot, Dom and Spoony are never paired together. The host can switch between sets. */
+const DUOS = [
+  [[[0,1],[3,4]],[[2,5],[6,7]],[[0,5],[1,7]],[[2,4],[3,6]],[[0,6],[3,5]],[[1,4],[2,7]]],
+  [[[0,1],[3,6]],[[2,5],[4,7]],[[0,4],[1,7]],[[2,6],[3,5]],[[0,5],[4,6]],[[1,3],[2,7]]],
+  [[[0,1],[3,6]],[[2,5],[4,7]],[[0,5],[6,7]],[[1,3],[2,4]],[[0,7],[1,4]],[[2,6],[3,5]]],
+  [[[0,4],[1,3]],[[2,5],[6,7]],[[0,5],[4,7]],[[1,2],[3,6]],[[0,6],[3,5]],[[1,4],[2,7]]],
+  [[[0,4],[3,6]],[[1,7],[2,5]],[[0,5],[6,7]],[[1,2],[3,4]],[[0,7],[1,4]],[[2,6],[3,5]]],
+  [[[0,5],[4,7]],[[1,2],[3,6]],[[0,6],[3,5]],[[1,7],[2,4]],[[0,7],[1,3]],[[2,5],[4,6]]]
+];
+
 /* at = minutes after 6:00pm */
 const SCHEDULE = [
   { at: 0, t: 'Opening ceremony', d: 'Log in to everything, order food, run the drafts.' },
   { at: 25, k: 'cs', d: 'One full 4v4.' },
   { at: 75, t: 'Food', d: 'Eat and check the medal table.' },
-  { at: 95, k: 'rl', d: 'Three rounds of 2v2.' },
+  { at: 95, k: 'rl', d: 'Three rounds of 2v2, new partner each round.' },
   { at: 125, k: 'va', d: 'One full 4v4.' },
   { at: 175, k: 're', d: '4v4, best of 3. If it will not run, play bonus events.' },
   { at: 205, t: 'Bonus events', d: 'Whatever is easiest to get running. The group decides.' },

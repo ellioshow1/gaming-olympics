@@ -1,6 +1,6 @@
 # Gaming Olympics
 
-A live page for an 8-player games night: a draft for each core event, a personal medal table, a schedule and setup guides.
+A live page for an 8-player games night: money drafts, swapping duos, a personal medal table, a schedule and setup guides.
 
 Everyone opens the same link and sees changes as they happen. Only someone with a control link can change anything.
 

@@ -17,4 +17,4 @@ Everyone opens the same link and sees changes as they happen. Only someone with 
 - `state.json` is an optional saved starting point.
 - Game artwork loads from the publishers' store pages and is not stored here.
 
-Control links and anything private are never stored in this repository.
+`vault.bin` holds the group's photos and quotes, encrypted with AES-GCM. The passcode and control links are never stored in this repository.

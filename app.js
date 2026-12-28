@@ -12,6 +12,8 @@
   let role = null, secret = null, signKey = null;
   const hit = location.hash.match(/^#(host|p[0-7])=([\w-]{40,50})$/);
   if (hit) { store.set('role', hit[1]); store.set('key', hit[2]); history.replaceState(null, '', location.pathname + location.search); }
+  const code = location.hash.match(/^#code=([a-z-]{8,80})$/);
+  if (code) { store.set('code', code[1]); history.replaceState(null, '', location.pathname + location.search); }
   if (store.get('key')) {
     try { signKey = await Keys.priv(CONFIG.key, store.get('key')); role = store.get('role'); secret = store.get('key'); }
     catch (e) { store.set('key', null); store.set('role', null); if (hit) setTimeout(() => toast('That control link is not valid.'), 300); }
@@ -133,7 +135,7 @@
       <div class="wrap"><section class="scroll"><table><thead><tr><th>Rank</th><th>Athlete</th>${EVENTS.map(e => `<th>${{ cs: 'CS2', rl: 'RL', va: 'VAL', re: 'REM' }[e.k]}</th>`).join('')}<th>Bonus</th><th>Total</th></tr></thead><tbody>${pt.map(o => `<tr><td>${o.rank}</td><th scope="row"><span class="ath">${face(o.id)}${name(o.id)}${medal(o)}</span></th>${EVENTS.map(e => `<td>${o[e.k]}</td>`).join('')}<td>${o.bo}</td><td class="tot">${o.tot}</td></tr>`).join('')}</tbody></table></section>
       <section><div class="head"><h2>How points work</h2></div><ul class="ticks"><li>Win CS2, Valorant or Rematch: 3 points each. A draw is 1 each.</li><li>Win a Rocket League match: 1 point each, with three matches to play.</li><li>Win a bonus event: 1 point.</li><li>If first place is tied at the end, settle it with a golden-goal Rocket League 1v1.</li></ul></section></div>`;
   }
-  const gate = () => vault || !vaultFile ? '' : `<form class="panel gate" id="gate"><h2>Photos and quotes</h2><p>These are for the group only. Enter the group passcode to see them.</p><div class="row"><input id="code" type="password" autocomplete="off" aria-label="Group passcode"><button class="btn">Unlock</button></div></form>`;
+  const gate = () => vault || !vaultFile ? '' : `<form class="panel gate" id="gate"><h2>Photos and quotes</h2><p>These are for the group only. Open the group link, or enter the passcode here.</p><div class="row"><input id="code" type="password" autocomplete="off" aria-label="Group passcode"><button class="btn">Unlock</button></div></form>`;
   function vAthletes() {
     return `<div class="wrap"><div class="head big"><h1>Athletes</h1><p>What each player costs in every draft, and the event they captain.</p></div>${gate()}<div class="aths">${P.map(p => { const q = vault && vault.quotes && vault.quotes[p.id]; return `<article class="panel ath-card"><header>${face(p.id, 'lg')}<div><h2>${esc(p.n)}</h2><p>Lane ${p.id + 1}. Captain in ${EVENTS.filter(e => D(e.k).c.includes(p.id)).map(e => e.n).join(' and ') || 'no events'}.</p></div></header><dl class="costs">${EVENTS.map(e => `<div><dt>${e.n}</dt><dd>${usd(p.r[e.i])}</dd></div>`).join('')}</dl>${q ? q.map(x => `<blockquote><p>${esc(x[0])}</p><cite>${esc(x[1])}</cite></blockquote>`).join('') : ''}</article>`; }).join('')}</div></div>`;
   }
@@ -148,11 +150,12 @@
   /* ---------- locked photos and quotes ---------- */
   const vaultFile = VAULT_FILE || (['127.0.0.1', 'localhost'].includes(location.hostname) && query.has('vault') ? 'private/vault.bin' : null);
   async function unlock(code, quiet) {
+    let b; try { const r = await fetch(vaultFile); if (!r.ok) throw 0; b = new Uint8Array(await r.arrayBuffer()); } catch (e) { return toast('Could not load the photos. Check your connection and reload.'); }
     try {
-      const b = new Uint8Array(await (await fetch(vaultFile)).arrayBuffer()), base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.trim().toLowerCase()), 'PBKDF2', false, ['deriveKey']);
+      const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.trim().toLowerCase()), 'PBKDF2', false, ['deriveKey']);
       const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.slice(0, 16), iterations: 600000 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
       vault = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, key, b.slice(28)))); store.set('code', code); render();
-    } catch (e) { if (quiet) store.set('code', null); else toast('That passcode did not work.'); }
+    } catch (e) { store.set('code', null); if (!quiet) toast('That passcode did not work.'); }
   }
   document.addEventListener('submit', e => { if (e.target.id === 'gate') { e.preventDefault(); unlock($('code').value); } });
 
@@ -204,5 +207,5 @@
     }
   });
   started = true; render();
-  if (vaultFile && store.get('code')) unlock(store.get('code'), true);
+  if (vaultFile && store.get('code')) unlock(store.get('code'), !code);
 })();

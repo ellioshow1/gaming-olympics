@@ -59,5 +59,5 @@ const SCHEDULE = [
   { at: 225, t: 'Medal ceremony', d: 'Crown the champion and sign out of everything. Fortress closes at 10.' }
 ];
 const BRING = ['Riot account, tested', 'Epic account, tested', 'Phone for login codes', 'Controller, if you want one', 'Game Pass login, if you have one'];
-/* Set to 'vault.bin' to offer the locked photos and quotes. */
-const VAULT_FILE = null;
+/* Photos and quotes, encrypted. Only the group link or passcode opens them. */
+const VAULT_FILE = 'vault.bin';

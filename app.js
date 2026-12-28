@@ -150,7 +150,7 @@
   /* ---------- locked photos and quotes ---------- */
   const vaultFile = VAULT_FILE || (['127.0.0.1', 'localhost'].includes(location.hostname) && query.has('vault') ? 'private/vault.bin' : null);
   async function unlock(code, quiet) {
-    let b; try { const r = await fetch(vaultFile); if (!r.ok) throw 0; b = new Uint8Array(await r.arrayBuffer()); } catch (e) { return toast('Could not load the photos. Check your connection and reload.'); }
+    let b; try { const r = await fetch(vaultFile + '?v=4'); if (!r.ok) throw 0; b = new Uint8Array(await r.arrayBuffer()); } catch (e) { return toast('Could not load the photos. Check your connection and reload.'); }
     try {
       const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.trim().toLowerCase()), 'PBKDF2', false, ['deriveKey']);
       const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.slice(0, 16), iterations: 600000 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);

@@ -1,7 +1,7 @@
 /* Players, events and timetable. A player's price in a game is their rating in that game, $1 to $5. */
 const PLAYERS = [
   { n: 'Elliot',  r: [5, 4, 4, 3] }, { n: 'Flopper', r: [4, 5, 3, 3] }, { n: 'Dom',  r: [4, 3, 4, 3] }, { n: 'Spoony',  r: [2, 2, 5, 4] },
-  { n: 'Ben',     r: [3, 3, 3, 3] }, { n: 'Fudge',   r: [3, 3, 1, 2] }, { n: 'Tom',  r: [3, 2, 2, 2] }, { n: 'Mitchel', r: [1, 1, 3, 3] }
+  { n: 'Ben',     r: [3, 3, 3, 3] }, { n: 'Fudge',   r: [3, 3, 1, 2] }, { n: 'Tom',  r: [3, 2, 2, 2] }, { n: 'Mitchell', r: [1, 1, 3, 3] }
 ].map((p, id) => ({ ...p, id }));
 const START = Date.parse('2026-12-29T18:00:00+11:00'), END_AT = 240;
 
@@ -26,8 +26,9 @@ mp_autoteambalance 0
 mp_limitteams 0
 mp_restartgame 1</pre>
     <p><b>Backup:</b> if you are not all in by 6:35, play a Wingman tournament instead. Three rounds of 2v2, new partner each round, 1 point per win.</p>` },
-  { k: 'rl', i: 2, n: 'Rocket League', ...steam(252950), time: '7:35', fmt: 'Duos that swap every round', pts: '1 point each per match won', acc: 'Your own Epic login', body: `
+  { k: 'rl', i: 2, n: 'Rocket League', ...steam(252950), time: '7:35', fmt: 'Swapping duos, then finals', pts: '3 each for the winners, then 2, 1 and 0', acc: 'Your own Epic login', body: `
     <p>There is no draft. You get a new partner each round, and two matches run at once so all 8 play every time.</p>
+    <p>After three rounds, everyone is ranked on wins. 1st pairs with 8th, 2nd with 7th, 3rd with 6th and 4th with 5th for the semi-finals. Winners meet in the final, losers play for third. Ties in the ranking go to the higher rating, which keeps the duos even.</p>
     <p>One person makes a private match, sets Joinable By to Name/Password and shares it with the other three.</p>` },
   { k: 'va', i: 1, n: 'Valorant', caps: [3, 6], cap: 13, ...msArt('43432.13898029070941789.b9070612-bb75-4081-8f05-4acaf8e47425.19aed1bf-e497-497c-8140-1e0c100cba49', '1314.13898029070941789.b9070612-bb75-4081-8f05-4acaf8e47425.ab63f426-7ad3-49f1-9eb8-f77b215a3e8e'), time: '8:05', fmt: 'One full 4v4', pts: '3 points each for the winning team', acc: 'Your own Riot login', body: `
     <p>Played as a custom game. Check your Riot login works before the night. The PCs do not save logins, so bring your phone for codes.</p>` },
@@ -49,6 +50,7 @@ const BONUS = [
 
 /* Rocket League duos, two matches per round for three rounds. Every match is within 1 rating point, nobody
    repeats a partner, and Elliot, Dom and Spoony are never paired together. The host can switch between sets. */
+const APART = [0, 2, 3];
 const DUOS = [
   [[[0,1],[3,4]],[[2,5],[6,7]],[[0,5],[1,7]],[[2,4],[3,6]],[[0,6],[3,5]],[[1,4],[2,7]]],
   [[[0,1],[3,6]],[[2,5],[4,7]],[[0,4],[1,7]],[[2,6],[3,5]],[[0,5],[4,6]],[[1,3],[2,7]]],
@@ -63,10 +65,10 @@ const SCHEDULE = [
   { at: 0, t: 'Opening ceremony', d: 'Log in to everything, order food, run the drafts.' },
   { at: 25, k: 'cs', d: 'One full 4v4.' },
   { at: 75, t: 'Food', d: 'Eat and check the medal table.' },
-  { at: 95, k: 'rl', d: 'Three rounds of 2v2, new partner each round.' },
-  { at: 125, k: 'va', d: 'One full 4v4.' },
-  { at: 175, k: 're', d: '4v4, best of 3. If it will not run, play bonus events.' },
-  { at: 205, t: 'Bonus events', d: 'Whatever is easiest to get running. The group decides.' },
+  { at: 90, k: 'rl', d: 'Three group rounds of swapping duos, then semi-finals and the final.' },
+  { at: 135, k: 'va', d: 'One full 4v4.' },
+  { at: 185, k: 're', d: '4v4, best of 3. If it will not run, play bonus events.' },
+  { at: 210, t: 'Bonus events', d: 'Whatever is easiest to get running. The group decides.' },
   { at: 225, t: 'Medal ceremony', d: 'Crown the champion and sign out of everything. Fortress closes at 10.' }
 ];
 const BRING = ['Riot account, tested', 'Epic account, tested', 'Phone for login codes', 'Controller, if you want one', 'Game Pass login, if you have one'];

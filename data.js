@@ -2,7 +2,7 @@
 const PLAYERS = [
   { n: 'Elliot',  r: [5, 4, 4, 3] }, { n: 'Flopper', r: [4, 5, 3, 3] }, { n: 'Dom',  r: [4, 3, 4, 3] }, { n: 'Spoony',  r: [2, 2, 5, 4] },
   { n: 'Ben',     r: [3, 3, 3, 3] }, { n: 'Fudge',   r: [3, 3, 1, 2] }, { n: 'Tom',  r: [3, 2, 2, 2] }, { n: 'Mitchell', r: [1, 1, 3, 3] }
-].map((p, id) => ({ ...p, id }));
+].map((p, id) => ({ ...p, id, r: [...p.r, Math.round((p.r[0] + p.r[1]) / 2), 0] })); /* 5th = Rainbow Six, the average of CS2 and Valorant. 6th = events without prices */
 const START = Date.parse('2026-12-29T18:00:00+11:00'), END_AT = 240;
 
 /* Official store artwork, loaded straight from the stores. */
@@ -38,17 +38,64 @@ mp_restartgame 1</pre>
     <p>Put two streamers on each team so the lag is even.</p>` }
 ];
 const MC = ST + '4704690/ac3c3c6d61e772101de5f95ac08b425e1b878ca8/library_capsule';
+/* type: order = tap the finishing order, cup = duos and a bracket, teams = 4v4 draft, tally = three games counted up */
 const BONUS = [
-  { k: 'fg', n: 'Fall Guys', ...steam(1097150), acc: '30 Fortress accounts', win: 'Last one standing', body: '<p>Private lobby. Pick a show with a low minimum, such as Duos.</p>' },
-  { k: 'gf', n: 'Golf With Your Friends', poster: ST + '431240/library_600x900_2x.jpg', small: ST + '431240/library_600x900.jpg', hero: ST + '431240/library_hero.jpg', acc: '12 Fortress accounts', win: 'Lowest score', body: '<p>All 8 of you putt at the same time in one private lobby. Play one course of 18 holes, or 9 if time is short.</p>' },
-  { k: 'sb', n: 'Super Battle Golf', poster: ST + '4069520/cda4e25c290ff101edea87acb2fb817c3e0b3ba7/library_capsule_2x.jpg', small: ST + '4069520/cda4e25c290ff101edea87acb2fb817c3e0b3ba7/library_capsule.jpg', hero: ST + '4069520/5fed84a0a8d78fab938af159e68feee0fd9fb594/library_hero.jpg', acc: '8 Fortress accounts', win: 'Most points', body: '<p>All 8 of you race to the hole at once, with weapons. Make a private lobby and share it.</p><p>Fortress has exactly 8 accounts, so check that nobody else in the venue is using one.</p>' },
-  { k: 'mc', n: 'Meccha Chameleon', poster: MC + '_2x.jpg', small: MC + '.jpg', hero: ST + '4704690/c0b4f82fd1f14a359b9f4503f885264c6fd3f28e/library_hero.jpg', acc: '10 Fortress accounts', win: 'Team with the most survivors', body: '<p>Private room with a password. One team hides while the other seeks, then swap.</p>' },
-  { k: 'au', n: 'Among Us', ...steam(945360), acc: '70 Fortress accounts', win: 'Winning side', body: '<p>Private lobby by code with one impostor. Good while eating.</p>' },
-  { k: 'cg', n: 'Crab Game', ...steam(1782210), acc: '15 Fortress accounts', win: 'Last one alive', body: '<p>Quick elimination rounds in a private lobby.</p>' },
-  { k: 'oc', n: 'Overcooked! 2', ...steam(728880), acc: '10 Fortress accounts', win: 'Winning pairs', body: '<p>Versus mode, 2v2, up to 4 people per lobby. Run two lobbies at once.</p>' },
-  { k: 'st', n: 'STRAFTAT', poster: ST + '2386720/library_600x900_2x.jpg', small: ST + '2386720/library_600x900.jpg', hero: ST + '2386720/568e1d71b228c538969df6d37f8f85c2dd29423d/library_hero.jpg', acc: 'Your own Steam login (free game)', win: 'Winner of each lobby', body: '<p>Very fast shooter for up to 4 players, as 2v2 or free-for-all. Run two lobbies of 4 at once.</p><p>Everyone needs to sign in to their own Steam account, so bring your phone for Steam Guard.</p>' },
-  { k: 'r6', n: 'Rainbow Six', ...steam(359550), acc: 'Your own Ubisoft login', win: 'Winning team', body: '<p>4v4 custom game. Free players only get some of the operators.</p>' },
-  { k: 'hg', n: 'Minecraft hunger games', ...msArt('53095.13850085746326678.06e2dc5c-7997-46e9-a8e6-0e48b57cb13b.419e3c9d-9dd3-4a28-a9f3-a12350215871', '58378.13850085746326678.826cc014-d610-46af-bdb3-c5c96be4d22c.64287a91-c69e-4723-bb61-03fecd348c2a'), acc: '28 Fortress accounts', win: 'Last one alive', body: '<p>There is no built-in mode, so this needs a server or a hardcore LAN world set up first.</p>' }
+  { k: 'fg', n: 'Fall Guys', type: 'order', mins: 10, fmt: 'Free-for-all, one show', ...steam(1097150), acc: '30 Fortress accounts', body: `
+    <ol><li>One person opens the Show Selector, then Custom Shows, then Host, and picks Solos.</li>
+      <li>Everyone else picks Join and types the 5-character lobby code.</li>
+      <li>If a show will not start with 8 people, try another one. The minimum depends on the show.</li></ol>
+    <p>Last bean standing wins. Second and third are whoever went out last before that.</p>` },
+  { k: 'gf', n: 'Golf With Your Friends', type: 'order', mins: 15, fmt: 'Free-for-all, one course', poster: ST + '431240/library_600x900_2x.jpg', small: ST + '431240/library_600x900.jpg', hero: ST + '431240/library_hero.jpg', acc: '12 Fortress accounts', body: `
+    <ol><li>One person hosts a lobby with a password. It fits all 8.</li>
+      <li>Leave simultaneous play on, so everyone putts at once.</li>
+      <li>Set the timer to 60 seconds a hole to keep things moving.</li></ol>
+    <p>Fewest strokes wins. If you are short on time, agree to stop after hole 9 and use the scoreboard at that point.</p>` },
+  { k: 'sb', n: 'Super Battle Golf', type: 'order', mins: 15, fmt: 'Free-for-all, one match', poster: ST + '4069520/cda4e25c290ff101edea87acb2fb817c3e0b3ba7/library_capsule_2x.jpg', small: ST + '4069520/cda4e25c290ff101edea87acb2fb817c3e0b3ba7/library_capsule.jpg', hero: ST + '4069520/5fed84a0a8d78fab938af159e68feee0fd9fb594/library_hero.jpg', acc: '8 Fortress accounts', body: `
+    <ol><li>One person makes a private lobby and sets the player limit to 8.</li>
+      <li>Leave teams off. Everyone plays for themselves.</li></ol>
+    <p>Most points after the last hole wins. You score for finishing early, using few strokes and knocking people out.</p>
+    <p>Fortress has exactly 8 accounts, so check that nobody else in the venue is using one.</p>` },
+  { k: 'cg', n: 'Crab Game', type: 'order', mins: 10, fmt: 'Free-for-all, last one alive', ...steam(1782210), acc: '15 Fortress accounts', body: `
+    <ol><li>One person opens Start Game and changes the lobby from Public to Lobby Code Only.</li>
+      <li>Everyone else joins with the code. Start when all 8 are in.</li></ol>
+    <p>Last player alive wins. Second and third are the last two knocked out.</p>` },
+  { k: 'hg', n: 'Minecraft hunger games', type: 'order', mins: 25, fmt: 'Free-for-all, last one alive', ...msArt('53095.13850085746326678.06e2dc5c-7997-46e9-a8e6-0e48b57cb13b.419e3c9d-9dd3-4a28-a9f3-a12350215871', '58378.13850085746326678.826cc014-d610-46af-bdb3-c5c96be4d22c.64287a91-c69e-4723-bb61-03fecd348c2a'), acc: '28 Fortress accounts', body: `
+    <p>There is no built-in mode, so one person hosts a world over the local network. Nobody has tested this at Fortress.</p>
+    <ol><li>The host makes a new Hardcore world with commands allowed, then opens it to LAN from the pause menu.</li>
+      <li>Everyone else finds it under Multiplayer. A LAN world holds 8, so you fit exactly.</li>
+      <li>The host pastes these one at a time. The last one starts the match.</li></ol>
+    <pre>/worldborder center 0 0
+/worldborder set 300
+/time set day
+/loot give @a loot minecraft:chests/village/village_weaponsmith
+/spreadplayers 0 0 40 120 false @a
+/worldborder set 30 600s</pre>
+    <p>If the last line is refused, drop the s. The border then closes in over 10 minutes. Dead players become spectators.</p>` },
+  { k: 'oc', n: 'Overcooked! 2', type: 'cup', mins: 20, fmt: 'Pick a partner, then a bracket', ...steam(728880), acc: '10 Fortress accounts', body: `
+    <ol><li>In each match, one person opens Versus, picks online private and invites the other three.</li>
+      <li>Both semi-finals run at once in separate lobbies. Each duo is one kitchen team.</li>
+      <li>Play best of 3 kitchens. Each lasts about 3 minutes, and the higher score wins it.</li></ol>
+    <p>Check before you start that the Versus kitchens are unlocked on the Fortress accounts.</p>` },
+  { k: 'st', n: 'STRAFTAT', type: 'cup', mins: 20, fmt: 'Pick a partner, then a bracket', poster: ST + '2386720/library_600x900_2x.jpg', small: ST + '2386720/library_600x900.jpg', hero: ST + '2386720/568e1d71b228c538969df6d37f8f85c2dd29423d/library_hero.jpg', acc: 'Your own Steam login (free game)', body: `
+    <ol><li>In each match, one person hosts a private lobby and shares the lobby ID. The others paste it in to join.</li>
+      <li>Set the mode to Teams, max players to 4 and friendly fire off.</li>
+      <li>Semi-finals are first to 4 rounds, both at once. The final is first to 6.</li></ol>
+    <p>Everyone signs in to their own Steam account, so bring your phone for Steam Guard.</p>` },
+  { k: 'mc', n: 'Meccha Chameleon', type: 'teams', mins: 15, fmt: '4v4 draft, two halves', poster: MC + '_2x.jpg', small: MC + '.jpg', hero: ST + '4704690/c0b4f82fd1f14a359b9f4503f885264c6fd3f28e/library_hero.jpg', acc: '10 Fortress accounts', i: 5, caps: [7, 6], cap: 0, free: 1, body: `
+    <ol><li>One person makes a room with a password and everyone joins from the server list.</li>
+      <li>Play Normal mode twice. One team hides while the other seeks, then swap.</li>
+      <li>Count how many hiders survive each half. More survivors wins.</li></ol>
+    <p>Do not change settings once people are in, because it can knock the room out of sync. If the game will not let you choose who seeks, agree it before you start.</p>` },
+  { k: 'r6', n: 'Rainbow Six', type: 'teams', mins: 30, fmt: '4v4 draft with prices', ...steam(359550), acc: 'Your own Ubisoft login', i: 4, caps: [0, 2], cap: 14, body: `
+    <p>Prices are the average of your CS2 and Valorant prices.</p>
+    <ol><li>One person opens Custom Game, makes an online match and invites the others.</li>
+      <li>Use Bomb with 6 rounds, so the first team to 4 wins. 3 rounds each is a draw.</li></ol>
+    <p>Free players only get some of the operators, so agree to stick to those.</p>` },
+  { k: 'au', n: 'Among Us', type: 'tally', mins: 25, fmt: 'Three games, one impostor', ...steam(945360), acc: '70 Fortress accounts', body: `
+    <ol><li>One person hosts a private lobby and shares the code.</li>
+      <li>Set 1 impostor, a 30 second kill cooldown, 1 common task, 1 long task and 3 short tasks.</li>
+      <li>Play three games. After each one, the host enters who the impostor was and who won.</li></ol>
+    <p>Good to play over food. A crew win counts 1 for each crewmate, and an impostor win counts 2 for the impostor.</p>` }
 ];
 
 /* Rocket League duos, two matches per round for three rounds. Every match is within 1 rating point, nobody

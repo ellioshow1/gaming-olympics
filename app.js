@@ -6,7 +6,7 @@
   const query = new URLSearchParams(location.search), room = (query.get('room') || '').replace(/[^\w-]/g, '').slice(0, 20);
   const topic = CONFIG.topic + (room ? '/' + room : ''), KEEP = 'golym2:' + (room || 'main') + ':';
   const store = { get: k => { try { return localStorage.getItem(KEEP + k); } catch (e) { return null; } }, set: (k, v) => { try { v === null ? localStorage.removeItem(KEEP + k) : localStorage.setItem(KEEP + k, v); } catch (e) {} } };
-  const EV = Object.fromEntries(EVENTS.map(e => [e.k, e])), BO = Object.fromEntries(BONUS.map(e => [e.k, e])), DRAFTS = EVENTS.filter(e => e.caps);
+  const EV = Object.fromEntries(EVENTS.map(e => [e.k, e])), BO = Object.fromEntries(BONUS.map(e => [e.k, e])), DRAFTS = [...EVENTS, ...BONUS].filter(e => e.caps), ev = k => EV[k] || BO[k], CFG = { duos: DUOS, apart: APART, bonus: BONUS };
 
   /* ---------- who is holding this device ---------- */
   let role = null, secret = null, signKey = null;
@@ -22,9 +22,11 @@
   const isHost = () => role === 'host', me = () => (role && role[0] === 'p' ? +role[1] : null), canPick = (D, t) => isHost() || (me() !== null && D.c[t] === me());
 
   /* ---------- shared state ---------- */
-  let S = R.fresh(EVENTS), msg = null, synced = false, brokers = [], started = false, vault = null, page = '';
+  let S = R.fresh(DRAFTS), msg = null, synced = false, brokers = [], started = false, vault = null, page = '';
   const ids = a => Array.isArray(a) && a.every(i => Number.isInteger(i) && P[i]) && new Set(a).size === a.length;
-  const okState = s => s && s.v === 2 && Number.isInteger(s.r) && s.d && (s.q === undefined || DUOS[s.q]) && DRAFTS.every(e => { const D = s.d[e.k]; return D && ids(D.c) && D.c.length === 2 && ids(D.p) && D.p.length <= 6 && !D.p.some(i => D.c.includes(i)); }) && Array.isArray(s.rl) && (s.ko === undefined || (Array.isArray(s.ko) && s.ko.length === 4)) && Array.isArray(s.wm) && s.g && s.b && Object.values(s.b).every(ids);
+  const digits = (a, n, m) => Array.isArray(a) && a.length === n && a.every(x => Number.isInteger(x) && x >= 0 && x <= m);
+  const okBonus = (e, b) => b === undefined || (e.type === 'order' ? ids(b) : e.type === 'cup' ? b && ids(b.o) && b.o.length === 8 && ids(b.p) && b.p.length <= 4 && digits(b.ko, 4, 2) : e.type === 'tally' ? Array.isArray(b) && b.length === 3 && b.every(x => x && (x.i === null || P[x.i]) && [0, 1, 2].includes(x.w)) : false);
+  const okState = s => s && s.v === 3 && Number.isInteger(s.r) && s.d && (s.q === undefined || DUOS[s.q]) && DRAFTS.every(e => { const D = s.d[e.k]; return D && ids(D.c) && D.c.length === 2 && ids(D.p) && D.p.length <= 6 && !D.p.some(i => D.c.includes(i)); }) && Array.isArray(s.rl) && (s.ko === undefined || (Array.isArray(s.ko) && s.ko.length === 4)) && Array.isArray(s.wm) && s.g && s.b && BONUS.every(e => okBonus(e, s.b[e.k]));
   async function accept(text, broker) {
     let m, s; try { m = JSON.parse(text); if (!m || !m.d || !m.g) return; s = JSON.parse(m.d); } catch (e) { return; }
     if (!okState(s) || !(await Keys.verify(pubKey, m.d, m.g))) return;
@@ -71,10 +73,19 @@
   const face = (id, c = '') => (vault && vault.faces && vault.faces[id] ? `<img class="face ${c}" src="${esc(vault.faces[id])}" alt="">` : `<span class="face mono ${c}" aria-hidden="true">${id + 1}</span>`);
   const winner = k => { const v = S.g[k]; return v === 3 ? 'Draw' : v ? side(k, v - 1) + ' won' : ''; };
   const bracket = () => R.knockout(P, S, DUOS, EV.rl.i, APART), duo = d => name(d[0]) + ' + ' + name(d[1]);
+  const andList = a => a.map(name).join(' and ');
+  function bonusStatus(e) {
+    const b = S.b[e.k]; if (!b) return null;
+    if (e.type === 'order') return b.length ? ['Won by ' + name(b[0]), 'done'] : null;
+    if (e.type === 'tally') { const n = b.filter(x => x.i !== null && x.w).length; return n ? [n === 3 ? 'Finished' : `${n} of 3 games played`, n === 3 ? 'done' : 'live'] : null; }
+    const c = R.cup(b); return !c ? [`Picking partners, ${b.p.length} of 4`, 'live'] : c.order[0] ? ['Won by ' + andList(c.order[0]), 'done'] : [c.final ? 'Final is set' : 'Semi-finals are set', 'live'];
+  }
   function status(k) {
     if (k === 'rl') { const n = S.rl.filter(Boolean).length, q = bracket(); return q.order[0] ? ['Won by ' + q.order[0].map(name).join(' and '), 'done'] : q.final ? ['Final is set', 'live'] : q.ready ? ['Semi-finals are set', 'live'] : n ? [`Group stage, ${n} of 6 played`, 'live'] : ['Duos are set', 'set']; }
+    const e = BO[k], about = e && [`About ${e.mins} min`, ''];
+    if (e && e.type !== 'teams') return bonusStatus(e) || about;
     const d = D(k); if (k === 're' && S.x) return ['Not being played', ''];
-    if (!R.done(d)) return d.f === null ? ['Draft not started', ''] : [`Drafting, pick ${d.p.length + 1} of 6`, 'live'];
+    if (!R.done(d)) return d.f === null ? about || ['Draft not started', ''] : [`Drafting, pick ${d.p.length + 1} of 6`, 'live'];
     if (k === 'cs' && S.w) { const n = S.wm.filter(Boolean).length; return n ? [n === 6 ? 'Finished' : `${n} of 6 matches played`, n === 6 ? 'done' : 'live'] : ['Teams set', 'set']; }
     return winner(k) ? [winner(k), 'done'] : ['Teams set', 'set'];
   }
@@ -83,13 +94,13 @@
   const arcs = [...Array(9)].map((_, i) => `<circle cx="1290" cy="640" r="${190 + i * 56}"/>`).join('');
   const nums = [...Array(8)].map((_, i) => { const r = 218 + i * 56, a = (-121 - i * .8) * Math.PI / 180; return `<text x="${(1290 + r * Math.cos(a)).toFixed(0)}" y="${(640 + r * Math.sin(a)).toFixed(0)}">${i + 1}</text>`; }).join('');
   function vHome() {
-    const c = current(), m = nowMin(), pt = R.points(P, S, DUOS, APART), top = pt.filter(o => o.tot && o.rank === 1), nx = plan().find(x => x.from > m);
+    const c = current(), m = nowMin(), pt = R.points(P, S, CFG), top = pt.filter(o => o.tot && o.rank === 1), nx = plan().find(x => x.from > m);
     const line = c ? `<b>Now</b> ${title(c)}${nx ? `, then ${title(nx)} at ${clockAt(nx.from)}` : ''}` : m < 0 ? `<b>First up</b> Opening ceremony at 6:00, then ${title(plan()[1])} at ${clockAt(plan()[1].from)}` : '<b>Finished</b> See the medal table';
-    const tile = (e, core) => { const st = core ? status(e.k) : S.b[e.k] && S.b[e.k].length ? ['Won by ' + S.b[e.k].map(name).join(', '), 'done'] : ['1 point per winner', '']; return `<a class="tile" href="#${e.k}"><span class="art"><img src="${e.poster}" alt="" loading="lazy"></span><span class="cap"><b>${e.n}</b>${core ? `<span>${e.caps ? `${name(D(e.k).c[0])} v ${name(D(e.k).c[1])}` : 'New partner every round'}</span>` : ''}<small class="${st[1]}">${st[0]}</small></span></a>`; };
+    const tile = (e, core) => { const st = status(e.k); return `<a class="tile" href="#${e.k}"><span class="art"><img src="${e.poster}" alt="" loading="lazy"></span><span class="cap"><b>${e.n}</b>${core ? `<span>${e.caps ? `${name(D(e.k).c[0])} v ${name(D(e.k).c[1])}` : 'New partner every round'}</span>` : `<span>${e.fmt}</span>`}<small class="${st[1]}">${st[0]}</small></span></a>`; };
     return `<section class="hero"><svg viewBox="0 0 1200 460" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><g class="lanes">${arcs}</g><g class="nums">${nums}</g></svg><div class="wrap"><h1>Gaming Olympics</h1><p>Eight players, eight lanes, one champion.</p><dl><div><dt>When</dt><dd>Tue 29 Dec, 6 to 10pm</dd></div><div><dt>Where</dt><dd>Fortress Sydney</dd></div><div><dt id="cdL">Starts in</dt><dd id="cd"></dd></div></dl></div></section>
       <div class="wrap"><p class="strip"><span>${line}</span>${top.length ? `<a href="#medals">${top.map(o => name(o.id)).join(' and ')} ${top.length > 1 ? 'lead' : 'leads'} on ${unit(top[0].tot)}</a>` : ''}</p>
-      <section><div class="head"><h2>Core events</h2><p>CS2, Valorant and Rematch each have their own draft. Rocket League swaps duos.</p></div><div class="tiles core">${EVENTS.map(e => tile(e, 1)).join('')}</div></section>
-      <section><div class="head"><h2>Bonus events</h2><p>Played after the core events. The group picks on the night.</p></div><div class="tiles bonus">${BONUS.map(e => tile(e, 0)).join('')}</div></section></div>`;
+      <section><div class="head"><h2>Core events</h2><p>CS2, Valorant and Rematch each have their own draft. Rocket League swaps duos. Winning any of them is worth 3 points.</p></div><div class="tiles core">${EVENTS.map(e => tile(e, 1)).join('')}</div></section>
+      <section><div class="head"><h2>Bonus events</h2><p>Pick one or two on the night. Winning is worth 2 points and second is worth 1.</p></div><div class="tiles bonus">${BONUS.map(e => tile(e, 0)).join('')}</div></section></div>`;
   }
 
   /* ---------- one event ---------- */
@@ -97,21 +108,21 @@
   function coins(d, g, t) { const on = R.team(d, t), left = d.cap - R.cost(P, on, g); return `<div class="coins" role="img" aria-label="${usd(left)} left of ${usd(d.cap)}">${on.map(id => `<span class="grp">${'<i></i>'.repeat(P[id].r[g])}</span>`).join('')}${left > 0 ? `<span class="grp free">${'<i></i>'.repeat(left)}</span>` : ''}</div>`; }
   function teamPanel(e, t) {
     const d = D(e.k), on = R.team(d, t), left = d.cap - R.cost(P, on, e.i);
-    return `<section class="team ${T(t)} ${R.turn(d) === t ? 'turn' : ''}"><h3>${side(e.k, t)}</h3><p class="left"><strong>${usd(left)}</strong> left of ${usd(d.cap)}</p>${coins(d, e.i, t)}<ol>${[0, 1, 2, 3].map(i => on[i] === undefined ? '<li class="open"><span class="face mono" aria-hidden="true"></span>Open spot</li>' : `<li>${face(on[i])}<span>${name(on[i])}${i ? '' : '<small>Captain</small>'}</span><b>${usd(P[on[i]].r[e.i])}</b></li>`).join('')}</ol></section>`;
+    return `<section class="team ${T(t)} ${R.turn(d) === t ? 'turn' : ''}"><h3>${side(e.k, t)}</h3>${e.free ? '' : `<p class="left"><strong>${usd(left)}</strong> left of ${usd(d.cap)}</p>${coins(d, e.i, t)}`}<ol>${[0, 1, 2, 3].map(i => on[i] === undefined ? '<li class="open"><span class="face mono" aria-hidden="true"></span>Open spot</li>' : `<li>${face(on[i])}<span>${name(on[i])}${i ? '' : '<small>Captain</small>'}</span>${e.free ? '' : `<b>${usd(P[on[i]].r[e.i])}</b>`}</li>`).join('')}</ol></section>`;
   }
   function draft(e) {
     const d = D(e.k), g = e.i, t = R.turn(d), on = t !== null, fin = R.done(d), k = e.k, can = R.possible(P, d, g);
     const list = R.pool(P, d).sort((a, b) => P[b].r[g] - P[a].r[g] || a - b);
-    const opt = (sel, not) => P.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''} ${p.id === not ? 'disabled' : ''}>${esc(p.n)}, ${usd(p.r[g])}</option>`).join('');
-    const say = fin ? '' : on ? `<p class="clock ${T(t)}" role="status"><b>${name(d.c[t])} to pick</b><span>Pick ${d.p.length + 1} of 6. ${usd(d.cap - R.cost(P, R.team(d, t), g))} to spend.</span></p>` : `<p class="clock"><b>Draft not started</b><span>${name(d.c[0])} and ${name(d.c[1])} are the captains.</span></p>`;
-    const setup = isHost() && !on && !fin ? `<div class="panel setup"><h3>Set up this draft</h3><div class="fields"><label>Captain 1<select data-ch="cap" data-k="${k}" data-t="0">${opt(d.c[0], d.c[1])}</select></label><label>Captain 2<select data-ch="cap" data-k="${k}" data-t="1">${opt(d.c[1], d.c[0])}</select></label><div class="lab">Budget per team<div class="step"><button class="btn ghost" data-do="budget" data-k="${k}" data-v="-1" aria-label="Lower budget">-</button><output>${usd(d.cap)}</output><button class="btn ghost" data-do="budget" data-k="${k}" data-v="1" aria-label="Raise budget">+</button></div></div></div>${can ? '' : '<p class="warn">Both teams cannot be filled on that budget. Raise it.</p>'}<div class="row"><button class="btn" data-do="toss" data-k="${k}" ${can ? '' : 'disabled'}>Toss a coin and start</button><button class="btn ghost" data-do="first" data-k="${k}" data-t="0" ${can ? '' : 'disabled'}>${name(d.c[0])} picks first</button><button class="btn ghost" data-do="first" data-k="${k}" data-t="1" ${can ? '' : 'disabled'}>${name(d.c[1])} picks first</button></div></div>` : '';
-    const rows = list.map(id => { const no = on ? R.whyNot(P, d, g, t, id) : ''; return `<li class="${no ? 'no' : ''}">${face(id)}<span class="nm">${name(id)}${no ? `<small>${no}</small>` : ''}</span><b class="price">${usd(P[id].r[g])}</b>${on && canPick(d, t) ? `<button class="btn" data-do="sign" data-k="${k}" data-id="${id}" ${no ? 'disabled' : ''}>Sign</button>` : ''}</li>`; }).join('');
+    const opt = (sel, not) => P.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''} ${p.id === not ? 'disabled' : ''}>${esc(p.n)}${e.free ? '' : ', ' + usd(p.r[g])}</option>`).join('');
+    const say = fin ? '' : on ? `<p class="clock ${T(t)}" role="status"><b>${name(d.c[t])} to pick</b><span>Pick ${d.p.length + 1} of 6.${e.free ? '' : ` ${usd(d.cap - R.cost(P, R.team(d, t), g))} to spend.`}</span></p>` : `<p class="clock"><b>Draft not started</b><span>${e.free ? 'The two lowest on the medal table are the captains.' : `${name(d.c[0])} and ${name(d.c[1])} are the captains.`}</span></p>`;
+    const setup = isHost() && !on && !fin ? `<div class="panel setup"><h3>Set up this draft</h3>${e.free ? `<p class="note">The two lowest players on the medal table are the captains, and the lowest picks first. Or choose your own captains below.</p><div class="row lead"><button class="btn" data-do="lowest" data-k="${k}">Start with the lowest two</button></div>` : ''}<div class="fields"><label>Captain 1<select data-ch="cap" data-k="${k}" data-t="0">${opt(d.c[0], d.c[1])}</select></label><label>Captain 2<select data-ch="cap" data-k="${k}" data-t="1">${opt(d.c[1], d.c[0])}</select></label>${e.free ? '' : `<div class="lab">Budget per team<div class="step"><button class="btn ghost" data-do="budget" data-k="${k}" data-v="-1" aria-label="Lower budget">-</button><output>${usd(d.cap)}</output><button class="btn ghost" data-do="budget" data-k="${k}" data-v="1" aria-label="Raise budget">+</button></div></div>`}</div>${can ? '' : '<p class="warn">Both teams cannot be filled on that budget. Raise it.</p>'}<div class="row"><button class="btn ${e.free ? 'ghost' : ''}" data-do="toss" data-k="${k}" ${can ? '' : 'disabled'}>Toss a coin and start</button><button class="btn ghost" data-do="first" data-k="${k}" data-t="0" ${can ? '' : 'disabled'}>${name(d.c[0])} picks first</button><button class="btn ghost" data-do="first" data-k="${k}" data-t="1" ${can ? '' : 'disabled'}>${name(d.c[1])} picks first</button></div></div>` : '';
+    const rows = list.map(id => { const no = on ? R.whyNot(P, d, g, t, id) : ''; return `<li class="${no ? 'no' : ''}">${face(id)}<span class="nm">${name(id)}${no ? `<small>${no}</small>` : ''}</span>${e.free ? '<b class="price"></b>' : `<b class="price">${usd(P[id].r[g])}</b>`}${on && canPick(d, t) ? `<button class="btn" data-do="sign" data-k="${k}" data-id="${id}" ${no ? 'disabled' : ''}>${e.free ? 'Pick' : 'Sign'}</button>` : ''}</li>`; }).join('');
     const links = isHost() ? `<div class="row host"><button class="link" data-do="copy" data-p="${d.c[0]}">Copy ${name(d.c[0])}'s captain link</button><button class="link" data-do="copy" data-p="${d.c[1]}">Copy ${name(d.c[1])}'s captain link</button>${on || fin ? `<button class="link" data-do="undo" data-k="${k}" ${d.p.length ? '' : 'disabled'}>Undo last pick</button><button class="link" data-do="reset" data-k="${k}">Restart draft</button>` : ''}</div>` : '';
-    return `<section><div class="head"><h2>${fin ? 'Teams' : 'Draft'}</h2><p>${fin ? '' : `Take turns signing players. Prices are $1 to $5 and both teams get ${usd(d.cap)}, captain included.`}</p></div>${setup}${say}<div class="board ${fin ? 'fin' : ''}">${teamPanel(e, 0)}${fin ? '' : `<ul class="market" aria-label="Players available">${rows}</ul>`}${teamPanel(e, 1)}</div>${links}</section>`;
+    return `<section><div class="head"><h2>${fin ? 'Teams' : 'Draft'}</h2><p>${fin ? '' : e.free ? 'No prices here. Captains pick in the order 1, 2, 2, 1, 1, 2.' : `Take turns signing players. Prices are $1 to $5 and both teams get ${usd(d.cap)}, captain included.`}</p></div>${setup}${say}<div class="board ${fin ? 'fin' : ''}">${teamPanel(e, 0)}${fin ? '' : `<ul class="market" aria-label="Players available">${rows}</ul>`}${teamPanel(e, 1)}</div>${links}</section>`;
   }
   /* one match: two sides, tap the winner */
   function match(key, i, m) {
-    const v = (S[key] || [])[i] || 0, b = w => isHost() ? `<button class="pair ${T(w - 1)} ${v === w ? 'on' : ''}" aria-pressed="${v === w}" data-do="match" data-m="${key}" data-i="${i}" data-r="${w}">${duo(m[w - 1])}</button>` : `<span class="pair ${T(w - 1)} ${v === w ? 'on' : ''}">${duo(m[w - 1])}${v === w ? '<em>Won</em>' : ''}</span>`;
+    const v = ((key.startsWith('b:') ? S.b[key.slice(2)].ko : S[key]) || [])[i] || 0, b = w => isHost() ? `<button class="pair ${T(w - 1)} ${v === w ? 'on' : ''}" aria-pressed="${v === w}" data-do="match" data-m="${key}" data-i="${i}" data-r="${w}">${duo(m[w - 1])}</button>` : `<span class="pair ${T(w - 1)} ${v === w ? 'on' : ''}">${duo(m[w - 1])}${v === w ? '<em>Won</em>' : ''}</span>`;
     return `<div class="match">${b(1)}${b(2)}</div>`;
   }
   const roundsOf = (key, m) => `<div class="rounds">${[0, 1, 2].map(r => `<div class="panel"><h3>Round ${r + 1}</h3>${match(key, r * 2, m[r * 2])}${match(key, r * 2 + 1, m[r * 2 + 1])}</div>`).join('')}</div>`;
@@ -133,25 +144,43 @@
     if (k === 're' && S.x) return `<section><div class="head"><h2>Result</h2><p>Rematch is not being played.</p></div>${flip('x', 1, '', 'Bring Rematch back')}</section>`;
     const b = (r, t, c) => `<button class="res ${c} ${v === r ? 'on' : ''}" aria-pressed="${v === r}" data-do="game" data-k="${k}" data-r="${r}">${t}</button>`;
     const body = !R.done(D(k)) ? '<p class="note">The result goes here after the draft and the match.</p>' : isHost() ? `<div class="seg">${b(1, side(k, 0), 't1')}${b(3, 'Draw', '')}${b(2, side(k, 1), 't2')}</div>` : `<p class="outcome ${v === 1 || v === 2 ? T(v - 1) : ''}">${winner(k) || 'Not played yet'}</p>`;
-    return `<section><div class="head"><h2>Result</h2><p>3 points each for the winners, 1 each for a draw.</p></div>${body}${k === 'cs' ? flip('w', 0, 'Switch to the Wingman backup', '') : k === 're' ? flip('x', 0, 'Drop Rematch from tonight', '') : ''}</section>`;
+    return `<section><div class="head"><h2>Result</h2><p>${BO[k] ? 2 : 3} points each for the winners, 1 each for a draw.</p></div>${body}${k === 'cs' ? flip('w', 0, 'Switch to the Wingman backup', '') : k === 're' ? flip('x', 0, 'Drop Rematch from tonight', '') : ''}</section>`;
   }
   const vEvent = e => banner(e, [['Format', e.fmt], ['Time', clockAt((SCHEDULE.find(x => x.k === e.k) || { at: 0 }).at + S.s)], ['Scoring', e.pts], ['Access', e.acc]]) + `<div class="wrap">${e.caps ? draft(e) : ''}${result(e)}<section><div class="head"><h2>How to set it up</h2></div><div class="guide">${e.body}</div></section></div>`;
-  function vBonus(e) {
-    const w = S.b[e.k] || [];
-    return banner(e, [['Winner', e.win], ['Scoring', '1 point per winner'], ['Access', e.acc]]) + `<div class="wrap"><section><div class="head"><h2>Winners</h2><p>${isHost() ? 'Tap everyone who won.' : ''}</p></div>${isHost() ? `<div class="chips">${P.map(p => `<button class="chip ${w.includes(p.id) ? 'on' : ''}" aria-pressed="${w.includes(p.id)}" data-do="bonus" data-k="${e.k}" data-p="${p.id}">${face(p.id)}${esc(p.n)}</button>`).join('')}</div>` : `<p class="outcome">${w.length ? w.map(name).join(', ') : 'Not played yet'}</p>`}</section><section><div class="head"><h2>How to set it up</h2></div><div class="guide">${e.body}</div></section></div>`;
+  /* ---------- bonus events ---------- */
+  const podium = (rows, label) => rows.length ? `<ol class="panel places">${rows.map((r, i) => r ? `<li><span class="medal m${i + 1}">${label[i]}</span><span class="ath">${r.map(id => face(id)).join('')}${r.map(name).join(' + ')}</span><b>${plural(i ? 1 : 2, 'point')}${r.length > 1 ? ' each' : ''}</b></li>` : '').join('')}</ol>` : '';
+  function vOrder(e) {
+    const b = S.b[e.k] || [];
+    const chips = isHost() ? `<div class="chips">${P.map(p => { const i = b.indexOf(p.id); return `<button class="chip ${i >= 0 ? 'on' : ''}" aria-pressed="${i >= 0}" data-do="place" data-k="${e.k}" data-p="${p.id}">${face(p.id)}${esc(p.n)}${i >= 0 ? `<i class="nth">${i + 1}</i>` : ''}</button>`; }).join('')}</div>${b.length ? `<div class="row host"><button class="link" data-do="clear" data-k="${e.k}">Clear the order</button></div>` : ''}` : '';
+    return `<section><div class="head"><h2>Finishing order</h2><p>${isHost() ? 'Tap players in the order they finished, winner first. Only the top three score, so you can stop there. Tap someone again to take them out.' : '2 points for first, 1 each for second and third.'}</p></div>${chips}${podium(b.slice(0, 3).map(id => [id]), ['First', 'Second', 'Third']) || (isHost() ? '' : '<p class="outcome">Not played yet</p>')}</section>`;
   }
+  function vCup(e) {
+    const b = S.b[e.k], c = R.cup(b), who = R.chooser(b), k = e.k, wait = t => `<p class="note">${t}</p>`;
+    const how = '<p>The bottom four on the medal table each pick a partner from the top four. The lowest player picks first.</p>';
+    const again = isHost() && b ? `<div class="row host">${b.p.length ? `<button class="link" data-do="unpartner" data-k="${k}">Undo last pick</button>` : ''}<button class="link" data-do="cupreset" data-k="${k}">Start again</button></div>` : '';
+    if (!b) return `<section><div class="head"><h2>Partners</h2>${how}</div>${isHost() ? `<div class="panel"><p class="note flat">Players level on points are put in random order.</p><div class="row lead"><button class="btn" data-do="cup" data-k="${k}">Start partner picks</button><button class="btn ghost" data-do="autocup" data-k="${k}">Skip it and pair 1st with 8th</button></div></div>` : '<p class="clock"><b>Not started</b><span>Partner picks open when the host starts this event.</span></p>'}</section>`;
+    const made = b.p.map((id, i) => [b.o[7 - i], id]);
+    if (!c) return `<section><div class="head"><h2>Partners</h2>${how}</div><p class="clock t1" role="status"><b>${name(who)} to pick a partner</b><span>Pick ${b.p.length + 1} of 4</span></p><ul class="market">${R.choices(b).map(id => `<li>${face(id)}<span class="nm">${name(id)}</span>${isHost() || me() === who ? `<button class="btn push" data-do="partner" data-k="${k}" data-id="${id}">Pick</button>` : ''}</li>`).join('')}</ul>${made.length ? `<ol class="panel places">${made.map(d => `<li><span class="ath">${face(d[0])}${face(d[1])}${duo(d)}</span></li>`).join('')}</ol>` : ''}${again}</section>`;
+    return `<section><div class="head"><h2>Bracket</h2><p>Both semi-finals run at once. The champions get 2 points each and the runners-up get 1.</p></div><div class="finals two"><div class="panel"><h3>Semi-finals</h3>${match('b:' + k, 0, c.semis[0])}${match('b:' + k, 1, c.semis[1])}</div><div class="panel grand"><h3>The final</h3>${c.final ? match('b:' + k, 2, c.final) : wait('The two winning semi-finalists.')}</div></div>${podium(c.order.slice(0, 2), ['Champions', 'Runners-up'])}${again}</section>`;
+  }
+  function vTally(e) {
+    const b = S.b[e.k] || [0, 1, 2].map(() => ({ i: null, w: 0 })), t = R.tally(P, b), any = t.some(Boolean), lv = [...new Set(t)].sort((x, y) => y - x);
+    return `<section><div class="head"><h2>Three games</h2><p>A crew win counts 1 for each crewmate. An impostor win counts 2 for the impostor. After game three, the highest count gets 2 points and the next highest gets 1.</p></div><div class="rounds">${b.map((x, n) => `<div class="panel"><h3>Game ${n + 1}</h3>${isHost() ? `<label class="lab">Impostor<select data-ch="imp" data-k="${e.k}" data-n="${n}"><option value="">Choose</option>${P.map(p => `<option value="${p.id}" ${x.i === p.id ? 'selected' : ''}>${esc(p.n)}</option>`).join('')}</select></label><div class="row lead"><button class="res t1 ${x.w === 1 ? 'on' : ''}" aria-pressed="${x.w === 1}" data-do="tally" data-k="${e.k}" data-n="${n}" data-r="1">Crew won</button><button class="res t2 ${x.w === 2 ? 'on' : ''}" aria-pressed="${x.w === 2}" data-do="tally" data-k="${e.k}" data-n="${n}" data-r="2">Impostor won</button></div>` : x.i !== null && x.w ? `<p class="note"><b>${x.w === 1 ? 'Crew won' : 'Impostor won'}</b>. The impostor was ${name(x.i)}.</p>` : '<p class="note">Not played yet</p>'}</div>`).join('')}</div>
+      ${any ? `<ol class="panel standing">${P.map(p => p.id).sort((x, y) => t[y] - t[x] || x - y).map(id => { const n = lv.indexOf(t[id]); return `<li>${face(id)}${name(id)}<b>${t[id]}${R.tallied(b) && n < 2 && t[id] ? `, ${plural(2 - n, 'point')}` : ''}</b></li>`; }).join('')}</ol>` : ''}</section>`;
+  }
+  const vBonus = e => banner(e, [['Format', e.fmt], ['Takes', `About ${e.mins} minutes`], ['Scoring', '2 points for winning'], ['Access', e.acc]]) + `<div class="wrap">${e.type === 'order' ? vOrder(e) : e.type === 'cup' ? vCup(e) : e.type === 'tally' ? vTally(e) : draft(e) + result(e)}<section><div class="head"><h2>How to set it up</h2></div><div class="guide">${e.body}</div></section></div>`;
 
   /* ---------- medals, athletes, schedule, hall ---------- */
   const medal = o => (o.tot && o.rank <= 3 ? `<span class="medal m${o.rank}">${['Gold', 'Silver', 'Bronze'][o.rank - 1]}</span>` : '');
   function vMedals() {
-    const pt = R.points(P, S, DUOS, APART), by = Object.fromEntries(pt.map(o => [o.id, o])), far = Math.max(12, pt[0].tot);
+    const pt = R.points(P, S, CFG), by = Object.fromEntries(pt.map(o => [o.id, o])), far = Math.max(12, pt[0].tot);
     return `<section class="race"><div class="wrap"><h1>Medal table</h1><p>Points are personal, because teams change every event.</p><ol class="track">${P.map(p => { const o = by[p.id]; return `<li><span class="ln">${p.id + 1}</span><span class="run" style="--x:${(o.tot / far).toFixed(3)}">${face(p.id)}<b>${esc(p.n)}</b><i>${o.tot}</i></span></li>`; }).join('')}</ol></div></section>
       <div class="wrap"><section class="scroll"><table><thead><tr><th>Rank</th><th>Athlete</th>${EVENTS.map(e => `<th>${{ cs: 'CS2', rl: 'RL', va: 'VAL', re: 'REM' }[e.k]}</th>`).join('')}<th>Bonus</th><th>Total</th></tr></thead><tbody>${pt.map(o => `<tr><td>${o.rank}</td><th scope="row"><span class="ath">${face(o.id)}${name(o.id)}${medal(o)}</span></th>${EVENTS.map(e => `<td>${o[e.k]}</td>`).join('')}<td>${o.bo}</td><td class="tot">${o.tot}</td></tr>`).join('')}</tbody></table></section>
-      <section><div class="head"><h2>How points work</h2></div><ul class="ticks"><li>Win CS2, Valorant or Rematch: 3 points each. A draw is 1 each.</li><li>Rocket League goes by finishing order: 3 points each for the champions, 2 for the runners-up, 1 for third.</li><li>Win a bonus event: 1 point.</li><li>If first place is tied at the end, settle it with a golden-goal Rocket League 1v1.</li></ul></section></div>`;
+      <section><div class="head"><h2>How points work</h2></div><ul class="ticks"><li>Win CS2, Valorant or Rematch: 3 points each. A draw is 1 each.</li><li>Rocket League goes by finishing order: 3 points each for the champions, 2 for the runners-up, 1 for third.</li><li>Win a bonus event: 2 points each. Second place gets 1. When all 8 play for themselves, third gets 1 too.</li><li>If first place is tied at the end, settle it with a golden-goal Rocket League 1v1.</li></ul></section></div>`;
   }
   const gate = () => vault || !vaultFile ? '' : `<form class="panel gate" id="gate"><h2>Photos and quotes</h2><p>These are for the group only. Open the group link, or enter the passcode here.</p><div class="row"><input id="code" type="password" autocomplete="off" aria-label="Group passcode"><button class="btn">Unlock</button></div></form>`;
   function vAthletes() {
-    return `<div class="wrap"><div class="head big"><h1>Athletes</h1><p>What each player costs in the drafts, and who the captains are.</p></div>${gate()}<div class="aths">${P.map(p => { const q = vault && vault.quotes && vault.quotes[p.id]; return `<article class="panel ath-card"><header>${face(p.id, 'lg')}<div><h2>${esc(p.n)}</h2><p>Lane ${p.id + 1}. ${(c => c.length ? `Captain in ${c.join(' and ')}.` : 'Up for sale in every draft.')(DRAFTS.filter(e => D(e.k).c.includes(p.id)).map(e => e.n))}</p></div></header><dl class="costs">${DRAFTS.map(e => `<div><dt>${e.n}</dt><dd>${usd(p.r[e.i])}</dd></div>`).join('')}</dl>${q ? q.map(x => `<blockquote><p>${esc(x[0])}</p><cite>${esc(x[1])}</cite></blockquote>`).join('') : ''}</article>`; }).join('')}</div></div>`;
+    return `<div class="wrap"><div class="head big"><h1>Athletes</h1><p>What each player costs in the drafts, and who the captains are.</p></div>${gate()}<div class="aths">${P.map(p => { const q = vault && vault.quotes && vault.quotes[p.id]; return `<article class="panel ath-card"><header>${face(p.id, 'lg')}<div><h2>${esc(p.n)}</h2><p>Lane ${p.id + 1}. ${(c => c.length ? `Captain in ${c.join(' and ')}.` : 'Up for sale in every draft.')(DRAFTS.filter(e => !e.free && D(e.k).c.includes(p.id)).map(e => e.n))}</p></div></header><dl class="costs">${EVENTS.filter(e => e.caps).map(e => `<div><dt>${e.n}</dt><dd>${usd(p.r[e.i])}</dd></div>`).join('')}</dl>${q ? q.map(x => `<blockquote><p>${esc(x[0])}</p><cite>${esc(x[1])}</cite></blockquote>`).join('') : ''}</article>`; }).join('')}</div></div>`;
   }
   const vHall = () => `<div class="wrap"><div class="head big"><h1>Hall of fame</h1><p>The moments that got us here.</p></div>${gate()}${vault ? `${vault.table ? `<section class="panel last"><h2>${esc(vault.table.t)}</h2><ol>${vault.table.r.map((x, i) => `<li><span class="${i < 3 ? 'medal m' + (i + 1) : 'medal'}">${i + 1}</span>${esc(x[0])}<b>${esc(x[1])}</b></li>`).join('')}</ol></section>` : ''}<div class="hall">${(vault.hall || []).map(h => `<figure class="${h.w || ''}"><img src="${esc(h.i)}" alt="${esc(h.c)}"><figcaption><b>${esc(h.c)}</b><span>${esc(h.d)}</span></figcaption></figure>`).join('')}</div>` : ''}</div>`;
   function vSchedule() {
@@ -180,7 +209,7 @@
     page = location.hash.slice(1); if (!(page in VIEW) && !EV[page] && !BO[page]) page = '';
     const y = scrollY, f = document.activeElement, fk = f && f.dataset && f.dataset.do ? JSON.stringify(f.dataset) : null, tab = page in VIEW ? page : '';
     $('nav').innerHTML = NAV.map(([k, v]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${v}</a>`).join('');
-    $('ctl').innerHTML = role ? `<div class="wrap"><b>${isHost() ? 'Host controls are on' : `Signed in as ${name(me())}. You can pick in ${DRAFTS.filter(e => D(e.k).c.includes(me())).map(e => e.n).join(' and ') || 'no drafts right now'}.`}</b><button class="link" data-do="off">Turn off</button></div>` : '';
+    $('ctl').innerHTML = role ? `<div class="wrap"><b>${isHost() ? 'Host controls are on' : `Signed in as ${name(me())}. You can pick in ${DRAFTS.filter(e => (!e.free || D(e.k).f !== null) && D(e.k).c.includes(me())).map(e => e.n).join(' and ') || 'bonus events'} when it is your turn.`}</b><button class="link" data-do="off">Turn off</button></div>` : '';
     $('main').innerHTML = EV[page] ? vEvent(EV[page]) : BO[page] ? vBonus(BO[page]) : VIEW[page]();
     document.querySelectorAll('main img').forEach(i => { i.onerror = () => i.classList.add('bad'); });
     if (fk) { const b = [...document.querySelectorAll('[data-do]')].find(e => JSON.stringify(e.dataset) === fk); if (b) b.focus({ preventScroll: true }); }
@@ -194,14 +223,22 @@
   let lastNow; setInterval(() => { tick(); liveBadge(); const k = current()?.i; if (k !== lastNow) { lastNow = k; if (page === 'schedule' || page === '') render(); } }, 10000);
 
   /* ---------- actions ---------- */
-  document.addEventListener('change', e => { const x = e.target.dataset; if (x.ch === 'cap' && isHost()) commit(s => { const d = s.d[x.k]; d.c[+x.t] = +e.target.value; d.p = []; d.f = null; }); });
+  /* medal table order right now, with ties in random order */
+  const standings = () => R.points(P, S, CFG).map(o => [o.id, o.tot + Math.random() / 2]).sort((a, b) => b[1] - a[1]).map(o => o[0]);
+  const games3 = s => k => (s.b[k] = s.b[k] || [0, 1, 2].map(() => ({ i: null, w: 0 })));
+  document.addEventListener('change', e => { const x = e.target.dataset; if (x.ch === 'imp' && isHost()) return commit(s => { games3(s)(x.k)[+x.n].i = e.target.value === '' ? null : +e.target.value; }); if (x.ch === 'cap' && isHost()) commit(s => { const d = s.d[x.k]; d.c[+x.t] = +e.target.value; d.p = []; d.f = null; }); });
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-do]'); if (!b || b.disabled) return;
     const x = b.dataset, k = x.k, t = +x.t, r = +x.r, wipe = s => { if (k === 'cs') s.wm.fill(0); s.g[k] = 0; };
     if (x.do === 'sign') {
-      const id = +x.id, d = D(k), g = EV[k].i, at = d.p.length, who = R.turn(d); if (who === null || !canPick(d, who)) return;
+      const id = +x.id, d = D(k), g = ev(k).i, free = ev(k).free, at = d.p.length, who = R.turn(d); if (who === null || !canPick(d, who)) return;
       const left = d.cap - R.cost(P, R.team(d, who), g);
-      if (await ask(`Sign ${P[id].n} for ${usd(P[id].r[g])}?`, `${usd(left)} minus ${usd(P[id].r[g])} leaves ${usd(left - P[id].r[g])}.`, 'Sign')) commit(s => { const n = s.d[k]; if (n.p.length !== at || R.whyNot(P, n, g, R.turn(n), id)) { toast('The draft moved on. Check whose turn it is.'); return false; } n.p.push(id); });
+      if (await ask(free ? `Pick ${P[id].n}?` : `Sign ${P[id].n} for ${usd(P[id].r[g])}?`, free ? `They join Team ${P[d.c[who]].n}.` : `${usd(left)} minus ${usd(P[id].r[g])} leaves ${usd(left - P[id].r[g])}.`, free ? 'Pick' : 'Sign')) commit(s => { const n = s.d[k]; if (n.p.length !== at || R.whyNot(P, n, g, R.turn(n), id)) { toast('The draft moved on. Check whose turn it is.'); return false; } n.p.push(id); });
+      return;
+    }
+    if (x.do === 'partner') {
+      const id = +x.id, b0 = S.b[k], who = R.chooser(b0); if (who === null || !(isHost() || me() === who)) return; const at = b0.p.length;
+      if (await ask(`Pick ${P[id].n}?`, `${P[id].n} plays with ${P[who].n}.`, 'Pick')) commit(s => { const n = s.b[k]; if (!n || n.p.length !== at || !R.choices(n).includes(id)) { toast('The picks moved on. Check whose turn it is.'); return false; } n.p.push(id); if (n.p.length === 3) n.p.push(R.choices(n)[0]); });
       return;
     }
     if (x.do === 'off') { if (await ask('Turn off controls here?', 'You will need your control link to get back in.', 'Turn off')) { store.set('key', null); store.set('role', null); role = secret = signKey = null; render(); } return; }
@@ -211,10 +248,21 @@
       case 'first': return commit(s => { s.d[k].f = t; s.d[k].p = []; });
       case 'toss': { const w = crypto.getRandomValues(new Uint8Array(1))[0] & 1; await commit(s => { s.d[k].f = w; s.d[k].p = []; }); return toast(`${P[D(k).c[w]].n} won the toss and picks first.`); }
       case 'undo': return commit(s => { if (!s.d[k].p.length) return false; s.d[k].p.pop(); wipe(s); });
-      case 'reset': if (await ask('Restart this draft?', `This clears every ${EV[k].n} pick and result.`, 'Restart')) commit(s => { s.d[k].p = []; s.d[k].f = null; wipe(s); }); return;
+      case 'reset': if (await ask('Restart this draft?', `This clears every ${ev(k).n} pick and result.`, 'Restart')) commit(s => { s.d[k].p = []; s.d[k].f = null; wipe(s); }); return;
       case 'game': return commit(s => { s.g[k] = s.g[k] === r ? 0 : r; });
-      case 'bonus': return commit(s => { const a = s.b[k] || [], p = +x.p; s.b[k] = a.includes(p) ? a.filter(i => i !== p) : [...a, p]; });
+      case 'place': return commit(s => { const a = s.b[k] || [], p = +x.p; s.b[k] = a.includes(p) ? a.filter(i => i !== p) : [...a, p]; });
+      case 'clear': return commit(s => { s.b[k] = []; });
+      case 'lowest': { const o = standings(); return commit(s => { Object.assign(s.d[k], { c: [o[7], o[6]], f: 0, p: [] }); s.g[k] = 0; }); }
+      case 'cup': { const o = standings(); return commit(s => { s.b[k] = { o, p: [], ko: [0, 0, 0, 0] }; }); }
+      case 'autocup': { const o = standings(); return commit(s => { s.b[k] = { o, p: o.slice(0, 4), ko: [0, 0, 0, 0] }; }); }
+      case 'unpartner': return commit(s => { const n = s.b[k]; if (n.p.length === 4) n.p.pop(); n.p.pop(); n.ko = [0, 0, 0, 0]; });
+      case 'cupreset': if (await ask('Start again?', `This clears the ${ev(k).n} partners and results.`, 'Start again')) commit(s => { delete s.b[k]; }); return;
+      case 'tally': return commit(s => { const g = games3(s)(k)[+x.n]; g.w = g.w === r ? 0 : r; });
       case 'match': {
+        if (x.m.startsWith('b:')) {
+          const c = x.m.slice(2), n = +x.i; if (n < 2 && S.b[c].ko[2] && !(await ask('Change this result?', 'This clears the final.', 'Change'))) return;
+          return commit(s => { const o = s.b[c].ko; o[n] = o[n] === r ? 0 : r; if (n < 2) o[2] = 0; });
+        }
         const i = +x.i, late = x.m === 'rl' ? [0, 1, 2, 3] : x.m === 'ko' && i < 2 ? [2, 3] : [], ko = S.ko || [];
         if (late.some(n => ko[n]) && !(await ask('Change this result?', 'This clears the Rocket League results that come after it.', 'Change'))) return;
         return commit(s => { s.ko = s.ko || [0, 0, 0, 0]; s[x.m][i] = s[x.m][i] === r ? 0 : r; late.forEach(n => { s.ko[n] = 0; }); });

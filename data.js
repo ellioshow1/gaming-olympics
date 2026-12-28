@@ -1,72 +1,63 @@
-/* Players, games and timetable. Price = the four skill ratings added together, in $M. */
-const GAMES4 = ['CS2', 'VAL', 'RL', 'REM'];
-const GAMES4_FULL = ['CS2', 'Valorant', 'Rocket League', 'Rematch'];
+/* Players, events and timetable. A player's price in a game is their rating in that game, $1 to $5. */
 const PLAYERS = [
-  { n: 'Elliot',  r: [5, 4, 4, 3] },
-  { n: 'Flopper', r: [4, 5, 3, 3] },
-  { n: 'Dom',     r: [4, 3, 4, 3] },
-  { n: 'Spoony',  r: [2, 2, 5, 4] },
-  { n: 'Ben',     r: [3, 3, 3, 3] },
-  { n: 'Fudge',   r: [3, 3, 1, 2] },
-  { n: 'Tom',     r: [3, 2, 2, 2] },
-  { n: 'Mitchel', r: [1, 1, 3, 3] }
-].map((p, id) => ({ ...p, id, cost: p.r.reduce((a, b) => a + b, 0) }));
+  { n: 'Elliot',  r: [5, 4, 4, 3] }, { n: 'Flopper', r: [4, 5, 3, 3] }, { n: 'Dom',  r: [4, 3, 4, 3] }, { n: 'Spoony',  r: [2, 2, 5, 4] },
+  { n: 'Ben',     r: [3, 3, 3, 3] }, { n: 'Fudge',   r: [3, 3, 1, 2] }, { n: 'Tom',  r: [3, 2, 2, 2] }, { n: 'Mitchel', r: [1, 1, 3, 3] }
+].map((p, id) => ({ ...p, id }));
+const START = Date.parse('2026-12-29T18:00:00+11:00'), END_AT = 240;
 
-const START = Date.parse('2026-12-29T18:00:00+11:00');
+/* Official store artwork, loaded straight from the stores. */
+const ST = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/', MS = 'https://store-images.s-microsoft.com/image/apps.';
+const steam = id => ({ poster: ST + id + '/library_600x900_2x.jpg', small: ST + id + '/library_600x900.jpg', hero: ST + id + '/library_hero.jpg' });
+const msArt = (p, h) => ({ poster: MS + p + '?w=600&h=900', small: MS + p + '?w=300&h=450', hero: MS + h + '?w=1600&h=900' });
 
-/* at = minutes after 6:00pm */
-const SCHEDULE = [
-  { at: 0,   t: 'Log in and warm up', d: 'Sign in to everything, order food, team intros.' },
-  { at: 25,  t: 'CS2', core: 1, d: 'One full 4v4. If all 8 are not connected by 6:35, switch to the Wingman backup.' },
-  { at: 75,  t: 'Food', d: 'Eat, check the scores, talk trash.' },
-  { at: 95,  t: 'Rocket League', core: 1, d: 'Three rounds of 2v2, two matches at once, new partner each round.' },
-  { at: 125, t: 'Valorant', core: 1, d: 'One full 4v4.' },
-  { at: 175, t: 'Rematch', core: 1, rem: 1, d: '4v4, best of 3. If it will not run, play bonus games instead.' },
-  { at: 205, t: 'Bonus games', d: 'Whatever is easiest to get running. The group decides.' },
-  { at: 225, t: 'Medals', d: 'Crown the winners and sign out of everything. Fortress closes at 10.' }
-];
-const END_AT = 240;
-
-const BONUS = [
-  { k: 'fg', n: 'Fall Guys' }, { k: 'mc', n: 'Meccha Chameleon' }, { k: 'au', n: 'Among Us' }, { k: 'cg', n: 'Crab Game' },
-  { k: 'oc', n: 'Overcooked! 2' }, { k: 'r6', n: 'Rainbow Six' }, { k: 'hg', n: 'Minecraft hunger games' }
-];
-
-const GUIDES = [
-  { n: 'CS2', tag: '6 points', acc: '20 Fortress accounts', body: `
-    <p>One full 4v4, winner takes 6 points. A draw is 3 each.</p>
-    <h4>Getting all 8 into one match</h4>
-    <ol>
-      <li>Everyone turns on the developer console in Settings, Game.</li>
+/* i = place in the ratings, caps = the two captains, cap = team budget */
+const EVENTS = [
+  { k: 'cs', i: 0, n: 'CS2', caps: [4, 5], cap: 14, ...steam(730), time: '6:25', fmt: 'One full 4v4', pts: '3 points each for the winning team', acc: '20 Fortress accounts', body: `
+    <h3>Getting all 8 into one match</h3>
+    <ol><li>Everyone turns on the developer console in Settings, Game.</li>
       <li>The host opens a map in Play, Practice with Open Party on.</li>
       <li>The host opens the console, types <code>status_json</code> and reads out the server <code>steamid</code>.</li>
       <li>Everyone else types <code>connect</code> then that ID, brackets included, like <code>connect [A:1:1112223334:12345]</code>.</li>
-      <li>If it says LAN servers are restricted, the host types <code>sv_lan 0</code> and you try again.</li>
-    </ol>
-    <h4>Then the host pastes</h4>
+      <li>If it says LAN servers are restricted, the host types <code>sv_lan 0</code> and you try again.</li></ol>
+    <h3>Then the host pastes</h3>
     <pre>bot_quota 0
 bot_kick
 mp_autoteambalance 0
 mp_limitteams 0
 mp_restartgame 1</pre>
-    <p><b>Backup:</b> a Wingman tournament. Three rounds of 2v2 with new partners each round, 1 point per match.</p>` },
-  { n: 'Valorant', tag: '6 points', acc: 'Your own Riot login', body: `
-    <p>One full 4v4 in a custom game, winner takes 6 points. A draw is 3 each.</p>
-    <p>Make or check your Riot account before the night. The PCs do not save logins, so bring your phone for codes.</p>` },
-  { n: 'Rocket League', tag: '1 point per match', acc: 'Your own Epic login', body: `
-    <p>2v2 private matches. Two run at once, so all 8 play every round. You partner each teammate once, and there are 6 points up for grabs.</p>
-    <p>One person makes a private match, sets Joinable By to Name/Password and shares it. The pairings appear on the Scores tab once the draft is done.</p>` },
-  { n: 'Rematch', tag: '6 points', acc: '4 Fortress accounts', body: `
-    <p>4v4 custom match by code, best of 3.</p>
-    <p>Fortress has 4 accounts, so 4 more people need to join with their own. If you have Game Pass, sign in at xbox.com/play in a browser and stream it. Bring a controller. This has not been tested yet.</p>
-    <p>Put two streamers on each team so the lag is even.</p>` },
-  { n: 'Fall Guys', tag: 'Bonus, 2 points', acc: '30 Fortress accounts', body: `<p>Private lobby. Pick a show with a low minimum, such as Duos. Last player standing wins it for their team.</p>` },
-  { n: 'Meccha Chameleon', tag: 'Bonus, 2 points', acc: '10 Fortress accounts', body: `<p>Private room with a password. One team hides, the other seeks, then swap. Most survivors wins.</p>` },
-  { n: 'Among Us', tag: 'Bonus, 2 points', acc: '70 Fortress accounts', body: `<p>Private lobby by code, one impostor. Good while eating. Agree how to score it before you start.</p>` },
-  { n: 'Crab Game', tag: 'Bonus, 2 points', acc: '15 Fortress accounts', body: `<p>Quick elimination rounds. Last player alive wins it for their team.</p>` },
-  { n: 'Overcooked! 2', tag: 'Bonus, 2 points', acc: '10 Fortress accounts', body: `<p>Versus mode, 2v2, up to 4 people per lobby. Run two lobbies at once.</p>` },
-  { n: 'Rainbow Six', tag: 'Bonus, 2 points', acc: 'Your own Ubisoft login', body: `<p>4v4 custom game. Free players only get some of the operators.</p>` },
-  { n: 'Minecraft hunger games', tag: 'Bonus, 2 points', acc: '28 Fortress accounts', body: `<p>There is no built-in mode, so this needs a server or a hardcore LAN world set up first. Last player alive wins.</p>` }
+    <p><b>Backup:</b> if you are not all in by 6:35, play a Wingman tournament instead. Three rounds of 2v2, new partner each round, 1 point per win.</p>` },
+  { k: 'rl', i: 2, n: 'Rocket League', caps: [0, 2], cap: 14, ...steam(252950), time: '7:35', fmt: 'Three rounds of 2v2', pts: '1 point each per match won', acc: 'Your own Epic login', body: `
+    <p>Two matches run at once, so all 8 play every round. You partner each of your teammates once.</p>
+    <p>One person makes a private match, sets Joinable By to Name/Password and shares it with the other three.</p>` },
+  { k: 'va', i: 1, n: 'Valorant', caps: [3, 6], cap: 13, ...msArt('43432.13898029070941789.b9070612-bb75-4081-8f05-4acaf8e47425.19aed1bf-e497-497c-8140-1e0c100cba49', '1314.13898029070941789.b9070612-bb75-4081-8f05-4acaf8e47425.ab63f426-7ad3-49f1-9eb8-f77b215a3e8e'), time: '8:05', fmt: 'One full 4v4', pts: '3 points each for the winning team', acc: 'Your own Riot login', body: `
+    <p>Played as a custom game. Check your Riot login works before the night. The PCs do not save logins, so bring your phone for codes.</p>` },
+  { k: 're', i: 3, n: 'Rematch', caps: [1, 7], cap: 13, ...steam(2138720), time: '8:55', fmt: '4v4, best of 3', pts: '3 points each for the winning team', acc: '4 Fortress accounts', body: `
+    <p>Played as a custom match. The host shares a code and everyone joins with it.</p>
+    <p>Fortress has 4 accounts, so 4 more people need their own. If you have Game Pass, sign in at xbox.com/play in a browser and stream it. Bring a controller. This has not been tested yet.</p>
+    <p>Put two streamers on each team so the lag is even.</p>` }
+];
+const MC = ST + '4704690/ac3c3c6d61e772101de5f95ac08b425e1b878ca8/library_capsule';
+const BONUS = [
+  { k: 'fg', n: 'Fall Guys', ...steam(1097150), acc: '30 Fortress accounts', win: 'Last one standing', body: '<p>Private lobby. Pick a show with a low minimum, such as Duos.</p>' },
+  { k: 'mc', n: 'Meccha Chameleon', poster: MC + '_2x.jpg', small: MC + '.jpg', hero: ST + '4704690/c0b4f82fd1f14a359b9f4503f885264c6fd3f28e/library_hero.jpg', acc: '10 Fortress accounts', win: 'Team with the most survivors', body: '<p>Private room with a password. One team hides while the other seeks, then swap.</p>' },
+  { k: 'au', n: 'Among Us', ...steam(945360), acc: '70 Fortress accounts', win: 'Winning side', body: '<p>Private lobby by code with one impostor. Good while eating.</p>' },
+  { k: 'cg', n: 'Crab Game', ...steam(1782210), acc: '15 Fortress accounts', win: 'Last one alive', body: '<p>Quick elimination rounds in a private lobby.</p>' },
+  { k: 'oc', n: 'Overcooked! 2', ...steam(728880), acc: '10 Fortress accounts', win: 'Winning pairs', body: '<p>Versus mode, 2v2, up to 4 people per lobby. Run two lobbies at once.</p>' },
+  { k: 'r6', n: 'Rainbow Six', ...steam(359550), acc: 'Your own Ubisoft login', win: 'Winning team', body: '<p>4v4 custom game. Free players only get some of the operators.</p>' },
+  { k: 'hg', n: 'Minecraft hunger games', ...msArt('53095.13850085746326678.06e2dc5c-7997-46e9-a8e6-0e48b57cb13b.419e3c9d-9dd3-4a28-a9f3-a12350215871', '58378.13850085746326678.826cc014-d610-46af-bdb3-c5c96be4d22c.64287a91-c69e-4723-bb61-03fecd348c2a'), acc: '28 Fortress accounts', win: 'Last one alive', body: '<p>There is no built-in mode, so this needs a server or a hardcore LAN world set up first.</p>' }
 ];
 
-const BRING = ['Riot account, tested', 'Epic account, tested', 'Phone for login codes', 'Controller, if you like one for Rocket League or are streaming Rematch', 'Game Pass login, if you have one'];
+/* at = minutes after 6:00pm */
+const SCHEDULE = [
+  { at: 0, t: 'Opening ceremony', d: 'Log in to everything, order food, run the drafts.' },
+  { at: 25, k: 'cs', d: 'One full 4v4.' },
+  { at: 75, t: 'Food', d: 'Eat and check the medal table.' },
+  { at: 95, k: 'rl', d: 'Three rounds of 2v2.' },
+  { at: 125, k: 'va', d: 'One full 4v4.' },
+  { at: 175, k: 're', d: '4v4, best of 3. If it will not run, play bonus events.' },
+  { at: 205, t: 'Bonus events', d: 'Whatever is easiest to get running. The group decides.' },
+  { at: 225, t: 'Medal ceremony', d: 'Crown the champion and sign out of everything. Fortress closes at 10.' }
+];
+const BRING = ['Riot account, tested', 'Epic account, tested', 'Phone for login codes', 'Controller, if you want one', 'Game Pass login, if you have one'];
+/* Set to 'vault.bin' to offer the locked photos and quotes. */
+const VAULT_FILE = null;

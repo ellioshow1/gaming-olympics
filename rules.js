@@ -1,31 +1,32 @@
-/* Draft and scoring rules, kept free of page code so they can be tested on their own. */
+/* Draft and scoring rules, kept free of page code so they can be tested on their own.
+   g is the game's place in a player's ratings, D is one game's draft. */
 (function (root) {
-  const TEAM = 4;
-  const fresh = () => ({ r: 0, t: 0, cap: 50, c: [0, 1], f: null, p: [], n: ['', ''], g: {}, rl: [0, 0, 0, 0, 0, 0], wm: [0, 0, 0, 0, 0, 0], b: {}, w: 0, x: 0, s: 0 });
-  const other = t => 1 - t;
-  const turn = (s, i = s.p.length) => (s.f === null || i >= 6 ? null : i % 2 ? other(s.f) : s.f);
-  const team = (s, t) => [s.c[t], ...s.p.filter((_, i) => turn(s, i) === t)];
-  const pool = (P, s) => P.map(p => p.id).filter(id => !s.c.includes(id) && !s.p.includes(id));
-  const cost = (P, ids) => ids.reduce((a, id) => a + P[id].cost, 0);
+  const TEAM = 4, WIN = 3, DRAW = 1, other = t => 1 - t;
+  const fresh = events => ({ v: 2, r: 0, t: 0, d: Object.fromEntries(events.map(e => [e.k, { c: [...e.caps], f: null, p: [], cap: e.cap }])), g: {}, rl: [0, 0, 0, 0, 0, 0], wm: [0, 0, 0, 0, 0, 0], b: {}, w: 0, x: 0, s: 0 });
+  const turn = (D, i = D.p.length) => (D.f === null || i >= 6 ? null : i % 2 ? other(D.f) : D.f);
+  const team = (D, t) => [D.c[t], ...D.p.filter((_, i) => turn(D, i) === t)];
+  const pool = (P, D) => P.map(p => p.id).filter(id => !D.c.includes(id) && !D.p.includes(id));
+  const cost = (P, ids, g) => ids.reduce((a, id) => a + P[id].r[g], 0);
   function combos(a, k) { if (!k) return [[]]; if (a.length < k) return []; const [h, ...t] = a; return [...combos(t, k - 1).map(c => [h, ...c]), ...combos(t, k)]; }
-  /* Can both teams still be filled within the cap from here? */
-  function finishable(P, A, B, left, cap) {
-    const total = cost(P, left), a = cost(P, A), b = cost(P, B);
-    return combos(left, TEAM - A.length).some(c => { const x = cost(P, c); return a + x <= cap && b + total - x <= cap; });
+  /* Can both teams still be filled within the budget from here? */
+  function finishable(P, A, B, left, cap, g) {
+    const total = cost(P, left, g), a = cost(P, A, g), b = cost(P, B, g);
+    return combos(left, TEAM - A.length).some(c => { const x = cost(P, c, g); return a + x <= cap && b + total - x <= cap; });
   }
   /* '' if the pick is allowed, otherwise the reason it is not. */
-  function whyNot(P, s, t, id) {
-    const me = team(s, t), them = team(s, other(t)), left = pool(P, s);
+  function whyNot(P, D, g, t, id) {
+    const me = team(D, t), them = team(D, other(t)), left = pool(P, D);
     if (!left.includes(id)) return 'Already signed';
-    if (cost(P, me) + P[id].cost > s.cap) return 'Too expensive';
+    const spent = cost(P, me, g) + P[id].r[g];
+    if (spent > D.cap) return 'Too expensive';
     const rest = left.filter(x => x !== id);
-    if (finishable(P, [...me, id], them, rest, s.cap)) return '';
-    const cheapest = rest.map(x => P[x].cost).sort((a, b) => a - b).slice(0, TEAM - me.length - 1).reduce((a, b) => a + b, 0);
-    return cost(P, me) + P[id].cost + cheapest > s.cap ? 'You could not afford the rest of your team' : 'The other team could not fill up within budget';
+    if (finishable(P, [...me, id], them, rest, D.cap, g)) return '';
+    const cheapest = rest.map(x => P[x].r[g]).sort((a, b) => a - b).slice(0, TEAM - me.length - 1).reduce((a, b) => a + b, 0);
+    return spent + cheapest > D.cap ? 'You could not afford the rest of your team' : 'The other team could not fill up on budget';
   }
-  const possible = (P, s) => finishable(P, [s.c[0]], [s.c[1]], P.map(p => p.id).filter(i => !s.c.includes(i)), s.cap);
-  const done = s => s.f !== null && s.p.length === 6;
-  /* Three rounds of 2v2: every player partners each teammate once, with the closest match-ups for game g. */
+  const possible = (P, D, g) => finishable(P, [D.c[0]], [D.c[1]], P.map(p => p.id).filter(i => !D.c.includes(i)), D.cap, g);
+  const done = D => D.f !== null && D.p.length === 6;
+  /* Three rounds of 2v2: everyone partners each teammate once, with the closest match-ups. */
   function rounds(P, A, B, g) {
     const sp = ([a, b, c, d]) => [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]], v = p => P[p[0]].r[g] + P[p[1]].r[g];
     let best = null;
@@ -34,14 +35,19 @@
       const gaps = m.map(([x, y]) => Math.abs(v(x) - v(y))), score = Math.max(...gaps) * 100 + gaps.reduce((a, b) => a + b, 0);
       if (!best || score < best.score) best = { score, m, max: Math.max(...gaps) };
     }
-    return best;
+    return best.m;
   }
-  /* Results: 1 = first team, 2 = second team, 3 = draw, 0 = not played. */
-  function points(s) {
-    const out = [0, 0], add = (res, pts) => { if (res === 1) out[0] += pts; else if (res === 2) out[1] += pts; else if (res === 3) { out[0] += pts / 2; out[1] += pts / 2; } };
-    if (s.w) s.wm.forEach(r => add(r, 1)); else add(s.g.cs, 6);
-    add(s.g.va, 6); s.rl.forEach(r => add(r, 1)); if (!s.x) add(s.g.re, 6);
-    Object.values(s.b).forEach(r => add(r, 2));
+  /* Points are personal. Results: 1 = first team, 2 = second team, 3 = draw, 0 = not played. */
+  function points(P, S) {
+    const out = P.map(p => ({ id: p.id, cs: 0, va: 0, rl: 0, re: 0, bo: 0, tot: 0 }));
+    const give = (ids, k, n) => ids.forEach(id => { out[id][k] += n; out[id].tot += n; });
+    const full = (k, res) => { const D = S.d[k]; if (!res || !done(D)) return; if (res === 3) give([...team(D, 0), ...team(D, 1)], k, DRAW); else give(team(D, res - 1), k, WIN); };
+    const pairs = (k, g, res) => { const D = S.d[k]; if (!done(D)) return; rounds(P, team(D, 0), team(D, 1), g).forEach((m, i) => { if (res[i]) give(m[res[i] - 1], k, 1); }); };
+    if (S.w) pairs('cs', 0, S.wm); else full('cs', S.g.cs);
+    full('va', S.g.va); pairs('rl', 2, S.rl); if (!S.x) full('re', S.g.re);
+    Object.values(S.b).forEach(ids => give(ids, 'bo', 1));
+    out.sort((a, b) => b.tot - a.tot || a.id - b.id);
+    out.forEach((o, i) => { o.rank = i && out[i - 1].tot === o.tot ? out[i - 1].rank : i + 1; });
     return out;
   }
   root.Rules = { fresh, turn, team, pool, cost, whyNot, possible, done, rounds, points, other, combos };

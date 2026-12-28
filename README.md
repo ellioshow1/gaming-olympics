@@ -1,19 +1,20 @@
 # Gaming Olympics
 
-A live page for an 8-player games night: a money draft, scoreboard, schedule and game guides.
+A live page for an 8-player games night: a draft for each core event, a personal medal table, a schedule and setup guides.
 
 Everyone opens the same link and sees changes as they happen. Only someone with a control link can change anything.
 
-- **Host link** runs everything: captains, budget, scores and schedule.
-- **Captain links** can only pick players on that captain's turn and rename their team.
+- **Host link** runs everything: captains, budgets, results and schedule.
+- **Captain links** let one person pick in the draft they captain, on their turn.
 - Add `?room=practice` to the address for a separate practice copy.
 
 ## How it works
 
 - Plain HTML, CSS and JavaScript with no build step, served by GitHub Pages.
-- `data.js` holds the players, ratings, schedule and game guides. `rules.js` holds the draft and scoring rules.
-- Live updates travel through two public MQTT brokers as small signed messages. The page ignores anything without a valid signature. Messages hold player numbers and scores, plus any custom team names.
+- `data.js` holds the players, prices, events and schedule. `rules.js` holds the draft and scoring rules.
+- Live updates travel through two public MQTT brokers as small signed messages. The page ignores anything without a valid signature. Messages hold player numbers and results.
 - Every device remembers the last state it saw and sends it back if a broker forgets it.
 - `state.json` is an optional saved starting point.
+- Game artwork loads from the publishers' store pages and is not stored here.
 
-Control links are never stored in this repository.
+Control links and anything private are never stored in this repository.

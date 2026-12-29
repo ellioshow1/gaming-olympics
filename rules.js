@@ -2,7 +2,7 @@
    g is the game's place in a player's ratings, D is one game's draft. */
 (function (root) {
   const TEAM = 4, WIN = 3, DRAW = 1, other = t => 1 - t;
-  const fresh = events => ({ v: 3, r: 0, t: 0, d: Object.fromEntries(events.filter(e => e.caps).map(e => [e.k, { c: [...e.caps], f: null, p: [], cap: e.cap, z: e.free ? 1 : 0 }])), g: {}, rl: [0, 0, 0, 0, 0, 0], ko: [0, 0, 0, 0], wm: [0, 0, 0, 0, 0, 0], b: {}, w: 0, x: 0, s: 0, q: 0 });
+  const fresh = events => ({ v: 4, r: 0, t: 0, d: Object.fromEntries(events.filter(e => e.caps).map(e => [e.k, { c: [...e.caps], f: null, p: [], cap: e.cap, z: e.free ? 1 : 0 }])), g: {}, rl: [0, 0, 0, 0, 0, 0], ko: [0, 0, 0, 0], wm: [0, 0, 0, 0, 0, 0], b: {}, w: 0, x: 0, s: 0, q: 0 });
   /* z = a draft without prices, which snakes (1 2 2 1 1 2) so picking first is less of an edge */
   const turn = (D, i = D.p.length) => (D.f === null || i >= 6 ? null : (D.z ? [0, 1, 1, 0, 0, 1][i] : i % 2) ? other(D.f) : D.f);
   const team = (D, t) => [D.c[t], ...D.p.filter((_, i) => turn(D, i) === t)];

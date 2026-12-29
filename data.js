@@ -1,7 +1,7 @@
-/* Players, events and timetable. A player's price in a game is their rating in that game, $1 to $5. */
+/* Players, events and timetable. A player's price in a game is their rating in that game, $0 to $5. */
 const PLAYERS = [
   { n: 'Elliot',  r: [5, 4, 4, 3] }, { n: 'Flopper', r: [4, 5, 3, 3] }, { n: 'Dom',  r: [4, 3, 4, 3] }, { n: 'Spoony',  r: [2, 2, 5, 4] },
-  { n: 'Ben',     r: [3, 3, 3, 3] }, { n: 'Fudge',   r: [3, 3, 1, 2] }, { n: 'Tom',  r: [3, 2, 2, 2] }, { n: 'Mitchell', r: [1, 1, 3, 3] }
+  { n: 'Ben',     r: [3, 3, 3, 3] }, { n: 'Jay',     r: [0, 0, 0, 0] }, { n: 'Tom',  r: [3, 2, 2, 2] }, { n: 'Mitchell', r: [1, 1, 3, 3] }
 ].map((p, id) => ({ ...p, id, r: [...p.r, Math.round((p.r[0] + p.r[1]) / 2), 0] })); /* 5th = Rainbow Six, the average of CS2 and Valorant. 6th = events without prices */
 const START = Date.parse('2026-12-29T18:00:00+11:00'), END_AT = 240;
 
@@ -12,7 +12,7 @@ const msArt = (p, h) => ({ poster: MS + p + '?w=600&h=900', small: MS + p + '?w=
 
 /* i = place in the ratings, caps = the two captains, cap = team budget. Events without captains have no draft. */
 const EVENTS = [
-  { k: 'cs', i: 0, n: 'CS2', caps: [4, 5], cap: 14, ...steam(730), time: '6:25', fmt: 'One full 4v4', pts: '3 points each for the winning team', acc: '20 Fortress accounts', body: `
+  { k: 'cs', i: 0, n: 'CS2', caps: [4, 2], cap: 12, ...steam(730), time: '6:25', fmt: 'One full 4v4', pts: '3 points each for the winning team', acc: '20 Fortress accounts', body: `
     <h3>Getting all 8 into one match</h3>
     <ol><li>Everyone turns on the developer console in Settings, Game.</li>
       <li>The host opens a map in Play, Practice with Open Party on.</li>
@@ -30,9 +30,9 @@ mp_restartgame 1</pre>
     <p>There is no draft. You get a new partner each round, and two matches run at once so all 8 play every time.</p>
     <p>After three rounds, everyone is ranked on wins. 1st pairs with 8th, 2nd with 7th, 3rd with 6th and 4th with 5th for the semi-finals. Winners meet in the final, losers play for third. Ties in the ranking go to the higher rating, which keeps the duos even.</p>
     <p>One person makes a private match, sets Joinable By to Name/Password and shares it with the other three.</p>` },
-  { k: 'va', i: 1, n: 'Valorant', caps: [3, 6], cap: 13, ...msArt('43432.13898029070941789.b9070612-bb75-4081-8f05-4acaf8e47425.19aed1bf-e497-497c-8140-1e0c100cba49', '1314.13898029070941789.b9070612-bb75-4081-8f05-4acaf8e47425.ab63f426-7ad3-49f1-9eb8-f77b215a3e8e'), time: '8:05', fmt: 'One full 4v4', pts: '3 points each for the winning team', acc: 'Your own Riot login', body: `
+  { k: 'va', i: 1, n: 'Valorant', caps: [3, 6], cap: 11, ...msArt('43432.13898029070941789.b9070612-bb75-4081-8f05-4acaf8e47425.19aed1bf-e497-497c-8140-1e0c100cba49', '1314.13898029070941789.b9070612-bb75-4081-8f05-4acaf8e47425.ab63f426-7ad3-49f1-9eb8-f77b215a3e8e'), time: '8:05', fmt: 'One full 4v4', pts: '3 points each for the winning team', acc: 'Your own Riot login', body: `
     <p>Played as a custom game. Check your Riot login works before the night. The PCs do not save logins, so bring your phone for codes.</p>` },
-  { k: 're', i: 3, n: 'Rematch', caps: [1, 7], cap: 13, ...steam(2138720), time: '8:55', fmt: '4v4, best of 3', pts: '3 points each for the winning team', acc: '4 Fortress accounts', body: `
+  { k: 're', i: 3, n: 'Rematch', caps: [1, 7], cap: 12, ...steam(2138720), time: '8:55', fmt: '4v4, best of 3', pts: '3 points each for the winning team', acc: '4 Fortress accounts', body: `
     <p>Played as a custom match. The host shares a code and everyone joins with it.</p>
     <p>Fortress has 4 accounts, so 4 more people need their own. If you have Game Pass, sign in at xbox.com/play in a browser and stream it. Bring a controller. This has not been tested yet.</p>
     <p>Put two streamers on each team so the lag is even.</p>` }
@@ -86,7 +86,7 @@ const BONUS = [
       <li>Play Normal mode twice. One team hides while the other seeks, then swap.</li>
       <li>Count how many hiders survive each half. More survivors wins.</li></ol>
     <p>Do not change settings once people are in, because it can knock the room out of sync. If the game will not let you choose who seeks, agree it before you start.</p>` },
-  { k: 'r6', n: 'Rainbow Six', type: 'teams', mins: 30, fmt: '4v4 draft with prices', ...steam(359550), acc: 'Your own Ubisoft login', i: 4, caps: [0, 2], cap: 14, body: `
+  { k: 'r6', n: 'Rainbow Six', type: 'teams', mins: 30, fmt: '4v4 draft with prices', ...steam(359550), acc: 'Your own Ubisoft login', i: 4, caps: [0, 1], cap: 13, body: `
     <p>Prices are the average of your CS2 and Valorant prices.</p>
     <ol><li>One person opens Custom Game, makes an online match and invites the others.</li>
       <li>Use Bomb with 6 rounds, so the first team to 4 wins. 3 rounds each is a draw.</li></ol>
@@ -99,15 +99,15 @@ const BONUS = [
 ];
 
 /* Rocket League duos, two matches per round for three rounds. Every match is within 1 rating point, nobody
-   repeats a partner, and Elliot, Dom and Spoony are never paired together. The host can switch between sets. */
+   repeats a partner, Elliot, Dom and Spoony are never paired together, and neither are Tom and Jay. The host can switch between sets. */
 const APART = [0, 2, 3];
 const DUOS = [
-  [[[0,1],[3,4]],[[2,5],[6,7]],[[0,5],[1,7]],[[2,4],[3,6]],[[0,6],[3,5]],[[1,4],[2,7]]],
-  [[[0,1],[3,6]],[[2,5],[4,7]],[[0,4],[1,7]],[[2,6],[3,5]],[[0,5],[4,6]],[[1,3],[2,7]]],
-  [[[0,1],[3,6]],[[2,5],[4,7]],[[0,5],[6,7]],[[1,3],[2,4]],[[0,7],[1,4]],[[2,6],[3,5]]],
-  [[[0,4],[1,3]],[[2,5],[6,7]],[[0,5],[4,7]],[[1,2],[3,6]],[[0,6],[3,5]],[[1,4],[2,7]]],
-  [[[0,4],[3,6]],[[1,7],[2,5]],[[0,5],[6,7]],[[1,2],[3,4]],[[0,7],[1,4]],[[2,6],[3,5]]],
-  [[[0,5],[4,7]],[[1,2],[3,6]],[[0,6],[3,5]],[[1,7],[2,4]],[[0,7],[1,3]],[[2,5],[4,6]]]
+  [[[0,1],[2,4]],[[3,5],[6,7]],[[0,5],[4,6]],[[1,3],[2,7]],[[0,4],[3,7]],[[1,6],[2,5]]],
+  [[[0,5],[4,6]],[[1,3],[2,7]],[[0,6],[1,2]],[[3,5],[4,7]],[[0,1],[3,4]],[[2,5],[6,7]]],
+  [[[0,5],[1,6]],[[2,7],[3,4]],[[0,7],[2,6]],[[1,4],[3,5]],[[0,1],[3,7]],[[2,5],[4,6]]],
+  [[[0,1],[2,6]],[[3,5],[4,7]],[[0,5],[6,7]],[[1,2],[3,4]],[[0,4],[3,7]],[[1,6],[2,5]]],
+  [[[0,4],[2,6]],[[1,7],[3,5]],[[0,5],[6,7]],[[1,3],[2,4]],[[0,7],[3,4]],[[1,6],[2,5]]],
+  [[[0,5],[4,6]],[[1,2],[3,7]],[[0,7],[1,4]],[[2,6],[3,5]],[[0,4],[1,3]],[[2,5],[6,7]]]
 ];
 
 /* at = minutes after 6:00pm */
